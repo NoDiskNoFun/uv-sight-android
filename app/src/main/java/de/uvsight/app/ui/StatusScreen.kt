@@ -46,7 +46,8 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
     val uv = LocalUv.current
     state.protoWarning?.let { Banner(it) }
     GroupBanner(state)
-    if (!state.hasData) {
+    // the start of the tab: nothing read yet, or Disconnect was tapped with several sights known (choose one, then connect)
+    if (!state.hasData || (state.chooseSight && state.conn != ConnState.CONNECTED)) {
         EmptyBox(if (state.conn == ConnState.CONNECTED) tr("Connected. Waiting for data from the sight…") else tr("Move the bow so the sight wakes up, then connect.")) {
             if (state.conn != ConnState.CONNECTED && state.sights.size > 1) {
                 Text(tr("Connect to"), color = uv.muted, fontSize = 13.sp)
@@ -174,5 +175,5 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
     Text(tr("Runtimes get more accurate over the first weeks, as the sight learns how much power it uses."), color = uv.muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
     state.hello?.let { Text(tr("{name}, firmware {fw}", "name" to it.name, "fw" to it.fw), color = uv.muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (state.conn == ConnState.CONNECTED) 8.dp else 24.dp)) }
     // at the very bottom: end the connection by hand; the app then stays disconnected until Reconnect
-    if (state.conn == ConnState.CONNECTED) Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp), contentAlignment = Alignment.Center) { SecondaryButton(tr("Disconnect")) { ctl.disconnect() } }
+    if (state.conn == ConnState.CONNECTED) Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp), contentAlignment = Alignment.Center) { SecondaryButton(tr("Disconnect")) { ctl.disconnect(toChooser = true) } }
 }

@@ -78,6 +78,7 @@ data class AppState(
     val shotModel: ShotModelInfo? = null, // the sight's shot matching model (active setup)
     val shotCal: ShotCalInfo? = null,     // the sight's shot threshold calibration (null: firmware before 7.8)
     val suggestShotCal: Boolean = false,  // the shot count kept differing from the scored arrows: offer to calibrate anew
+    val chooseSight: Boolean = false,     // Disconnect was tapped with several sights known: the Status tab shows the choice of sight again
     val trace: AimTrace? = null,          // the aim trace asked for with "shot trace"
     val hints: HintPrefs = HintPrefs(),
     val language: String = "",            // "" = the phone's language, else a pack code such as "de"
@@ -355,8 +356,13 @@ class SightController(
     }
     /** The link is being ended on purpose: no automatic reconnect when it goes down. */
     private var leaving = false
-    /** Disconnect from the sight and stay disconnected until Connect or Reconnect is tapped (or scores are saved). */
-    fun disconnect() {
+    /**
+     * Disconnect from the sight and stay disconnected until Connect or Reconnect is tapped (or scores are saved).
+     * toChooser: the archer tapped Disconnect; with more than one sight known the Status tab then goes back to
+     * its start, where the sight to connect to is chosen (with a single sight the last readings stay, with Reconnect).
+     */
+    fun disconnect(toChooser: Boolean = false) {
+        if (toChooser && s.sights.size > 1) set { copy(chooseSight = true) }
         if (s.conn == ConnState.OFF) { stopAutoReconnect(); return }
         leaving = true
         stopAutoReconnect()
@@ -367,6 +373,7 @@ class SightController(
 
     private fun setConn(c: ConnState) {
         if (c == ConnState.CONNECTED) { stopAutoReconnect(); set { copy(sightAsleep = false) } }
+        if (c != ConnState.OFF) set { copy(chooseSight = false) }     // connecting again: the choice is made
         set { copy(conn = c) }
     }
 

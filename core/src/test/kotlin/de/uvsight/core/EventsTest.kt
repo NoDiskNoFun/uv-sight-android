@@ -569,10 +569,22 @@ class DisconnectTest {
                 withContext(dispatcher) { ctl.onLine(hello) }; delay(200)
                 withContext(dispatcher) {
                     assertEquals(ConnState.CONNECTED, ctl.state.value.conn)
-                    ctl.disconnect()
+                    ctl.disconnect(toChooser = true)
                     assertEquals(1, transport.disconnects)
                     assertEquals(ConnState.OFF, ctl.state.value.conn)
                     assertEquals(false, ctl.state.value.autoReconnect)
+                    assertEquals(false, ctl.state.value.chooseSight)       // one sight known: the last readings stay
+                }
+                // a second sight is known: Disconnect leads back to the choice of sight, until a connection starts
+                withContext(dispatcher) { transport.connected = true; ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine(hello.replace("AAAA00000000000D", "AAAA00000000000E")) }; delay(200)
+                withContext(dispatcher) {
+                    assertEquals(2, ctl.state.value.sights.size)
+                    ctl.disconnect(toChooser = true)
+                    assertEquals(true, ctl.state.value.chooseSight)
+                    assertEquals(ConnState.OFF, ctl.state.value.conn)
+                    ctl.onLinkConnecting()
+                    assertEquals(false, ctl.state.value.chooseSight)
                 }
                 // connected again, then the link drops by itself: the app tries to get it back
                 withContext(dispatcher) { transport.connected = true; ctl.onLinkUp() }; delay(100)
