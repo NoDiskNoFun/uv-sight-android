@@ -147,15 +147,12 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
         ReadingRow(tr("Charging"), ctl.chargeLabel(s.chg), if (charging && state.bat?.settling == true) tr("the charger is done, the battery settles") else "")
         // firmware 7.9 and newer: charge cycles, measured capacity and the health against the first measurements
         state.bat?.takeIf { it.cycles != null }?.let { bt ->
-            val cyc = tr("{n} charge cycles", "n" to fmt(bt.cycles ?: 0.0, if ((bt.cycles ?: 0.0) < 10) 1 else 0))
-            ReadingRow(tr("Battery health"), when {
-                bt.health != null -> "${bt.health} %"
-                bt.capMah != null -> tr("still measuring")
-                else -> tr("Not measured yet")
-            }, when {
-                bt.capMah != null -> tr("about {mah} mAh, {cycles}", "mah" to bt.capMah, "cycles" to cyc)
-                else -> tr("{cycles}; needs a charge from below 60 %", "cycles" to cyc)
-            })
+            // nothing measured yet: just say so; with a measurement the value takes its place, the details beside it
+            if (bt.capMah == null) ReadingRow(tr("Battery health"), tr("Not measured yet"))
+            else {
+                val cyc = tr("{n} charge cycles", "n" to fmt(bt.cycles ?: 0.0, if ((bt.cycles ?: 0.0) < 10) 1 else 0))
+                ReadingRow(tr("Battery health"), if (bt.health != null) "${bt.health} %" else tr("still measuring"), tr("about {mah} mAh, {cycles}", "mah" to bt.capMah, "cycles" to cyc))
+            }
         }
         val rg = state.range
         ReadingRow(tr("Arrow speed"), if (rg?.kmh != null) tr("about {kmh} km/h", "kmh" to rg.kmh) else "–", if (rg?.kmh != null) rg.name else (if (rg?.name?.isNotEmpty() == true) rg.name + ", " else "") + tr("still learning"))
