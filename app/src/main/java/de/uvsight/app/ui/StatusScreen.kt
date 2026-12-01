@@ -108,10 +108,12 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
         }
         val lvDetail = if (lv != null && lv.mode != "off" && !(tilt == null && lv.mode == "off")) "${lv.mode}, ${lv.style}" else ""
         ReadingRow(tr("Cant"), tiltText, lvDetail)
+        // firmware 7.8 and newer: shot_g, the threshold on the impact's strength; before: tap_ths per axis, applied in 0.5 g steps
+        val shotG = state.cfgValue("shot_g")
         val tap = state.cfgValue("tap_ths")
-        val thr = if (tap == null) "" else tr("threshold {tap} g", "tap" to (fmt(ceil(tap / 2) * 0.5, 1)))
-        val shotG = s.lastShotG
-        ReadingRow(tr("Last shot"), if (shotG != null) (if (s.lastShotClip) "≥ 16 g" else fmt(shotG, 1) + " g") else tr("No shot yet"), thr)
+        val thr = if (shotG != null) tr("threshold {tap} g", "tap" to fmt(shotG, 1)) else if (tap == null) "" else tr("threshold {tap} g", "tap" to (fmt(ceil(tap / 2) * 0.5, 1)))
+        val lastG = s.lastShotG
+        ReadingRow(tr("Last shot"), if (lastG != null) (if (s.lastShotClip) "≥ 16 g" else fmt(lastG, 1) + " g") else tr("No shot yet"), thr)
         val full = state.bat?.full?.takeIf { s.chg == "charging" }?.let { ", full in ${fmtDuration(it / 60.0)}" } ?: ""
         ReadingRow(tr("Charging"), ctl.chargeLabel(s.chg) + full)
         val rg = state.range

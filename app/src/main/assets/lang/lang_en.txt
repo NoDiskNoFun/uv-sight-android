@@ -345,6 +345,7 @@ A session ends automatically after this long without a shot. = A session ends au
 Only change this if you fit a different LED. = Only change this if you fit a different LED.
 A cant up to this angle counts as level. = A cant up to this angle counts as level.
 Lower it if shots are missed, raise it if carrying the bow counts as a shot. The Status tab shows how strong your last shot was. = Lower it if shots are missed, raise it if carrying the bow counts as a shot. The Status tab shows how strong your last shot was.
+How strong an impact has to be to count as a shot. The sight can find the value itself, see below. By hand: lower it if shots are missed, raise it if carrying the bow counts as a shot; the Status tab shows how strong your last shot was. = How strong an impact has to be to count as a shot. The sight can find the value itself, see below. By hand: lower it if shots are missed, raise it if carrying the bow counts as a shot; the Status tab shows how strong your last shot was.
 After a shot, further impacts are ignored and the cant indicator pauses. = After a shot, further impacts are ignored and the cant indicator pauses.
 Below this voltage the light switches off to protect the battery. This is 0 %. = Below this voltage the light switches off to protect the battery. This is 0 %.
 Lower wakes the sight with smaller movements. = Lower wakes the sight with smaller movements.
@@ -638,6 +639,18 @@ kernel cache works = kernel cache works
 no kernel cache, first run {ms} ms = no kernel cache, first run {ms} ms
 GPU {ms} ms = GPU {ms} ms
 Runs on this phone: = Runs on this phone:
+Calibrate the shot threshold automatically = Calibrate the shot threshold automatically
+During one training session the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. When the session ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M. = During one training session the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. When the session ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M.
+Running: {ends} ends collected, at least {need} are needed ({shots} shots, {noise} other impacts). The threshold is set when the session ends; until then the sight counts with {cur} g. = Running: {ends} ends collected, at least {need} are needed ({shots} shots, {noise} other impacts). The threshold is set when the session ends; until then the sight counts with {cur} g.
+Calibrated: {thr} g. Your weak shots started at {shotLo} g, other impacts reached {noiseHi} g. = Calibrated: {thr} g. Your weak shots started at {shotLo} g, other impacts reached {noiseHi} g.
+Changed by hand since, to {cur} g. = Changed by hand since, to {cur} g.
+Not possible in the last session: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again. = Not possible in the last session: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again.
+Switched off. The threshold stays at {cur} g. = Switched off. The threshold stays at {cur} g.
+Not calibrated yet: the sight does it by itself during your next session. = Not calibrated yet: the sight does it by itself during your next session.
+Stop the calibration = Stop the calibration
+Do not calibrate = Do not calibrate
+Calibrate in the next session = Calibrate in the next session
+Calibrate again = Calibrate again
 
 # --- app/src/main/java/de/uvsight/app/ui/StatusScreen.kt
 Connected. Waiting for data from the sight… = Connected. Waiting for data from the sight…
@@ -706,6 +719,9 @@ Set the group's password = Set the group's password
 This sight has no password yet. Setting it makes you its trainer. = This sight has no password yet. Setting it makes you its trainer.
 
 # --- app/src/main/java/de/uvsight/app/ui/TrainingScreen.kt
+The sight counted a different number of shots than you scored in several ends. = The sight counted a different number of shots than you scored in several ends.
+Its shot threshold may no longer fit, for example after moving the sight on the bow. It can find the right value itself during this session: keep scoring every end with all its arrows, and the new threshold is set when the session ends. = Its shot threshold may no longer fit, for example after moving the sight on the bow. It can find the right value itself during this session: keep scoring every end with all its arrows, and the new threshold is set when the session ends.
+Not now = Not now
 The shot counter is off. = The shot counter is off.
 Turn shot counter on = Turn shot counter on
 No session running. The first shot starts one automatically. = No session running. The first shot starts one automatically.
@@ -890,6 +906,8 @@ End {n} saved: {sum} points = End {n} saved: {sum} points
 End {n} marked invalid = End {n} marked invalid
 Not saved. Correct the scores and save again. = Not saved. Correct the scores and save again.
 Empty session, nothing saved. = Empty session, nothing saved.
+Shot threshold calibrated: {thr} g = Shot threshold calibrated: {thr} g
+The shot threshold could not be calibrated: shots and other impacts were not clearly apart. See Settings → Shot detection. = The shot threshold could not be calibrated: shots and other impacts were not clearly apart. See Settings → Shot detection.
 Bow at rest. The sight went to sleep. = Bow at rest. The sight went to sleep.
 Battery empty. LED is off until you charge. = Battery empty. LED is off until you charge.
 Error = Error

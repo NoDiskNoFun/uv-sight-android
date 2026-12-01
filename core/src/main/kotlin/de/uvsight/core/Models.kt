@@ -193,6 +193,13 @@ data class AimTrace(val end: Int, val i: Int, val ms: List<Int>, val pitch: List
 data class EndShots(val end: Int, val n: Int, val dist: Int?, val sdx: Double, val sdy: Double, val modelN: Int, val matching: Boolean, val shots: List<ShotInfo>)
 
 /** State of the sight's shot matching model for the active setup. */
+/**
+ * The sight's shot threshold calibration (firmware 7.8 and newer). state: "none" (runs by itself in the next
+ * session), "running", "done", "failed" (shots and other impacts overlap) or "off". ends of need usable ends
+ * collected, with shots and other impacts (noise); the result: threshold thr, weak shots from shotLo, other
+ * impacts up to noiseHi (g). cur = the threshold in use.
+ */
+data class ShotCalInfo(val state: String, val ends: Int, val need: Int, val shots: Int, val noise: Int, val thr: Double?, val shotLo: Double?, val noiseHi: Double?, val cur: Double?)
 data class ShotModelInfo(val setup: Int, val on: Boolean, val n: Int, val ky: Double, val sdy: Double, val kx: List<Double>, val sdx: Double)
 
 data class ConfirmMsg(val end: Int, val counted: Int, val entered: Int, val split: Boolean)

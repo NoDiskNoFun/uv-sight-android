@@ -62,6 +62,17 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
 
     if (state.photoOnly) { PhotoOnlyScreen(state, ctl, vm, onPhoto); return }
     GroupBanner(state)
+    // the shot count kept differing from the scored arrows: the threshold no longer fits (the sight was moved on the bow, say)
+    if (state.suggestShotCal) {
+        UvCard(Modifier.padding(bottom = 10.dp)) {
+            Text(tr("The sight counted a different number of shots than you scored in several ends."), color = uv.ink, fontWeight = FontWeight.SemiBold)
+            Text(tr("Its shot threshold may no longer fit, for example after moving the sight on the bow. It can find the right value itself during this session: keep scoring every end with all its arrows, and the new threshold is set when the session ends."), color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton(tr("Not now"), Modifier.weight(1f)) { ctl.dismissShotCalHint() }
+                PrimaryButton(tr("Calibrate"), Modifier.weight(1f)) { ctl.shotCalStart() }
+            }
+        }
+    }
     if (off) { EmptyBox(tr("The shot counter is off.")) { PrimaryButton(tr("Turn shot counter on")) { ctl.counterOn() } }; return }
     if (idle) { EmptyBox(tr("No session running. The first shot starts one automatically.")) { SecondaryButton(tr("Start session now")) { ctl.startSession() } }; return }
     if (!run) { EmptyBox(tr("Connect to the sight on the Status tab first.")); return }

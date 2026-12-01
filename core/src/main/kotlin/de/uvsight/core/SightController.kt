@@ -76,6 +76,8 @@ data class AppState(
     val pendingMatchSrc: List<String>? = null,    // per arrow: sure / guess / coin / user
     val endShots: EndShots? = null,       // the sight's shots of the open end (answer to "shot list")
     val shotModel: ShotModelInfo? = null, // the sight's shot matching model (active setup)
+    val shotCal: ShotCalInfo? = null,     // the sight's shot threshold calibration (null: firmware before 7.8)
+    val suggestShotCal: Boolean = false,  // the shot count kept differing from the scored arrows: offer to calibrate anew
     val trace: AimTrace? = null,          // the aim trace asked for with "shot trace"
     val hints: HintPrefs = HintPrefs(),
     val language: String = "",            // "" = the phone's language, else a pack code such as "de"
@@ -151,6 +153,8 @@ class SightController(
         const val LANG_KEY = "uvsight.lang"
         const val PHOTO_KEY = "uvsight.photo"
         const val GROUP_KEY = "uvsight.group"
+        const val SHOTCAL_HINT_ENDS = 5         // look at this many scored ends ...
+        const val SHOTCAL_HINT_MISMATCHES = 3   // ... and offer a new calibration when this many differed from the shot count
         const val LOCK_SECRET_KEY = "uvsight.lockSecret"
         const val GAME_KEY = "uvsight.game"
         const val BADGES_KEY = "uvsight.badges.defs"
@@ -424,6 +428,7 @@ class SightController(
         when (m.t) {
             "hello" -> {
                 val h = m.toHello()
+                set { copy(shotCal = null) }
                 set { copy(hello = h, protoWarning = when {
                     h.proto == PROTO_EXPECTED -> null
                     h.proto < PROTO_EXPECTED -> "The sight's firmware is older than this app. Please update the firmware on the sight."
@@ -499,6 +504,7 @@ class SightController(
             "end" -> {
                 val e = m.toEnd()
                 set { copy(lastEnd = e, endShots = null) }
+                noteEndForShotCal(e.valid)
                 val teach = if (e.valid && lastSentHits != null && lastSentMatch != null && lastSentMatchSrc != null) ShotMatch.teachLine(e.n, lastSentHits!!, lastSentMatch!!.shotOf, lastSentMatchSrc!!) else null
                 recordEnd(e)
                 if (teach != null) send(teach)
@@ -506,7 +512,7 @@ class SightController(
                 if (e.valid) toast(tr("End {n} saved: {sum} points", "n" to e.n, "sum" to e.sum)) else toast(tr("End {n} marked invalid", "n" to e.n))
                 saveTraining()
             }
-            "confirm" -> { setAwaiting(false); val c = m.toConfirm(); set { copy(confirm = ConfirmPrompt(c.end, c.counted, c.entered, c.split || c.entered < c.counted)) } }
+            "confirm" -> { endMismatch = true; setAwaiting(false); val c = m.toConfirm(); set { copy(confirm = ConfirmPrompt(c.end, c.counted, c.entered, c.split || c.entered < c.counted)) } }
             "discarded" -> { setAwaiting(false); toast(tr("Not saved. Correct the scores and save again.")) }
             "sessionEnd" -> {
                 set { copy(entries = emptyList(), lastEnd = null, pendingHits = null) }
@@ -553,6 +559,15 @@ class SightController(
                 }
             }
             "shotModel" -> set { copy(shotModel = m.toShotModel()) }
+            "shotcal" -> {
+                val c = m.toShotCal(); val before = s.shotCal
+                set { copy(shotCal = c) }
+                // a new state (a calibration started or ended) starts the watch for mismatching ends afresh: what differed before says nothing about the new threshold
+                if (before != null && before.state != c.state) { recentMismatch.clear(); endMismatch = false }
+                // the calibration just ended (with the session): say so and read the settings anew, the threshold changed
+                if (before?.state == "running" && c.state == "done") { toast(tr("Shot threshold calibrated: {thr} g", "thr" to fmt(c.thr ?: c.cur ?: 0.0, 1))); requestCfg() }
+                else if (before?.state == "running" && c.state == "failed") toast(tr("The shot threshold could not be calibrated: shots and other impacts were not clearly apart. See Settings → Shot detection."), true)
+            }
             "trace" -> {
                 // the sight sends a trace as lines of a few samples each: k = index of the first, n = the whole trace
                 val part = m.toTrace(); val k = m.int("k") ?: 0; val n = m.int("n") ?: part.ms.size
@@ -585,7 +600,7 @@ class SightController(
                 if (m.str("code") == "auth") set { copy(needsPassword = true, role = "locked") }
                 groupAckWait?.complete(false); groupAckWait = null
                 pendingAutoPw = null
-                toast(m.str("text") ?: tr("Error"), true)
+                if (m.str("code") != "auth") toast(m.str("text") ?: tr("Error"), true)
             }
         }
     }
@@ -609,10 +624,32 @@ class SightController(
         val g = s.group
         if (g.role != "single" || s.conn != ConnState.CONNECTED || s.role == "locked" || pendingAutoPw != null) return
         // locked with a password this app does not derive (typed in an earlier version, or just accepted): move it to the derived one
-        if (s.hello?.pw == true && si.autoPw == null && g.password.isNotEmpty()) lockSight()
+        if (s.hello?.pw == true && si.autoPw == null && g.password.isNotEmpty()) lockSight(quiet = true)
         // not locked yet and set up: lock by default, unless the lock was removed on purpose
-        else if (s.hello?.pw == false && si.introduced && !si.lockOff) lockSight()
+        else if (s.hello?.pw == false && si.introduced && !si.lockOff) lockSight(quiet = true)
     }
+
+    // ------------------------------------------------------------------ shot threshold calibration
+    private var endMismatch = false                    // the sight asked about the open end: counted shots and scored arrows differ
+    private val recentMismatch = ArrayList<Boolean>()  // the last scored ends of this session: did they differ?
+    private var mismatchSession: String? = null
+    private var suggestedSession: String? = null
+    /** An end was closed. When 3 of the last 5 scored ends differed from the shot count, the threshold no longer fits: offer to calibrate (once per session). */
+    private fun noteEndForShotCal(valid: Boolean) {
+        val key = s.currentSessionKey
+        if (key != mismatchSession) { recentMismatch.clear(); mismatchSession = key }
+        val differed = endMismatch; endMismatch = false
+        if (!valid) return
+        recentMismatch.add(differed)
+        while (recentMismatch.size > SHOTCAL_HINT_ENDS) recentMismatch.removeAt(0)
+        val cal = s.shotCal ?: return
+        if (cal.state == "running" || cal.state == "none" || key == null || key == suggestedSession) return
+        if (recentMismatch.count { it } >= SHOTCAL_HINT_MISMATCHES) { suggestedSession = key; set { copy(suggestShotCal = true) } }
+    }
+    /** Calibrate the shot threshold anew: the sight collects from now on and sets the threshold when the session ends. */
+    fun shotCalStart() { set { copy(suggestShotCal = false) }; send("shot cal start") }
+    fun shotCalCancel() { send("shot cal cancel") }
+    fun dismissShotCalHint() { set { copy(suggestShotCal = false) } }
 
     // ------------------------------------------------------------------ own sight: the lock
     //
@@ -649,14 +686,17 @@ class SightController(
     }
     /** The password being set on the sight ("-" = being removed), until the sight confirms it. */
     private var pendingAutoPw: String? = null
+    /** The lock is being set by the app itself (first setup, replacing an old password): no notice when it is done. */
+    private var pendingQuiet = false
     /**
      * Lock the connected sight so that it answers only to this phone, with the derived password. On a sight
      * already locked with a password this phone knows (an old stored one, or a typed one just accepted) this
      * replaces it with the derived one.
      */
-    fun lockSight() {
-        if (s.conn != ConnState.CONNECTED) { toast(tr("Connect to the sight first."), true); return }
+    fun lockSight(quiet: Boolean = false) {
+        if (s.conn != ConnState.CONNECTED) { if (!quiet) toast(tr("Connect to the sight first."), true); return }
         val si = s.sight ?: return
+        pendingQuiet = quiet
         pendingAutoPw = deriveLockPw(si.id)
         updateSight { it.copy(lockOff = false) }
         send("group set ${pendingAutoPw}")
@@ -664,6 +704,7 @@ class SightController(
     /** Remove the lock from the connected sight; the sight stays unlocked until you lock it again. */
     fun unlockSight() {
         if (s.conn != ConnState.CONNECTED) { toast(tr("Connect to the sight first."), true); return }
+        pendingQuiet = false
         pendingAutoPw = "-"
         updateSight { it.copy(lockOff = true) }
         send("group set -")
@@ -787,7 +828,9 @@ class SightController(
                             // the lock password is derived from now on, so nothing is kept here; an old stored one is dropped
                             updateSight { it.copy(autoPw = null) }
                             if (s.group.role == "single" && s.group.password.isNotEmpty()) setGroup(s.group.copy(password = ""))
-                            toast(if (locked) tr("The sight is locked to this phone. The app can open it again by itself.") else tr("The lock is removed from the sight."))
+                            // what the app did by itself needs no notice; a tap on Lock or Remove the lock gets its answer
+                            if (!pendingQuiet) toast(if (locked) tr("The sight is locked to this phone. The app can open it again by itself.") else tr("The lock is removed from the sight."))
+                            pendingQuiet = false
                         } else toast(if (locked) tr("Password set on the sight.") else tr("Password removed from the sight."))
                     }
                     "request" -> toast(if (m.bool("pending") == true) tr("Trainer access requested. A trainer has to approve it.") else tr("You are a trainer on this sight."))

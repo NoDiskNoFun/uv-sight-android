@@ -13,7 +13,7 @@
 | `core` | Pure Kotlin: the JSON protocol of the sight, the archive on the phone, sync with the sight's log, training, CSV export/import, JSON backup. No Android dependencies, unit-tested. |
 | `app` | Android app: Bluetooth LE (Nordic UART Service), Jetpack Compose screens (Status, Training, History, Settings, Console). |
 
-The app needs firmware 5.8 or newer on the sight (protocol 16). Signed builds: <https://github.com/NoDiskNoFun/uv-sight-android/releases/latest> (`nocked.apk`); installed once, the app updates itself from there, see "Updates" below.
+The app needs firmware 5.8 or newer on the sight (protocol 16); it is written for firmware 7.8 (protocol 25) and says so when the sight's firmware is older. Signed builds: <https://github.com/NoDiskNoFun/uv-sight-android/releases/latest> (`nocked.apk`); installed once, the app updates itself from there, see "Updates" below.
 
 ## Build
 
@@ -123,6 +123,10 @@ With the models installed, *Score from photo* works the same way, only the marki
 Each model has its own switch on the card (*Use the arrow detector*, *Use the face finder*), so one part can stay manual. *Collect training data* keeps working with the models installed, but only what you marked by hand trains a model: with the face finder on, a photo trains the arrow detector; with the arrow detector on, the face finder; with both on, neither, unless you corrected a proposal: a face point you dragged, or an arrow you added, moved, re-ringed or deleted, makes that part hand-marked again (the record carries `trainArrows` / `trainFace` and notes whether the face came from you, from the last photo, from the model or from the model and your correction). A proposal accepted untouched never feeds back into the training of its own model. After an import the app times each model the way a photo uses it (load, run, close): twice on the CPU and twice on the GPU, where the first GPU run compiles the kernels and fills a cache on the phone and the second shows whether that cache works. The GPU is kept when its second run is not slower than the CPU; the card says where each model runs, how long a photo takes and whether the kernel cache works ("Runs on this phone: arrows GPU, 140 ms (kernel cache works) · face CPU, 60 ms"). The app checks a model by loading it once and refuses files of the wrong shape; it takes the image either as `[1, N, N, 3]` or channels-first `[1, 3, N, N]`, float or int8, and the pose output as `[1, 5+3K, N]` or `[1, N, 5+3K]` with K = 1 (arrows) or 5 (face).
 
 ## Nocked as the home screen
+
+### Shot threshold
+
+From firmware 7.8 on the sight decides a shot by the strength of the impact (all axes together, setting `shot_g` in g) and finds that threshold itself: during a session it notes every impact, and when an end is scored, the strongest impacts, as many as arrows were scored, were the shots. At the end of the session (8 usable ends or more) it places the threshold between the shots and everything else. It runs by itself in the first session. *Settings → Shot detection and sessions* shows the threshold with its slider and, below it, *Calibrate the shot threshold automatically*: the state (not yet, running with the ends collected, the result with the weak shots and the strong other impacts, or why it was not possible) and the button to run it again or stop it (`shot cal`, `shot cal start`, `shot cal cancel`; message `shotcal`). When 3 of the last 5 scored ends of a session differed from the sight's shot count (the sight asked about them), the Training tab offers to calibrate again, once per session and not while a calibration runs. A sight with older firmware shows its per-axis threshold `tap_ths` as before and no calibration.
 
 ### Updates
 

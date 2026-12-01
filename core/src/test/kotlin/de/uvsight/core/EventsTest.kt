@@ -421,3 +421,126 @@ class InlineResumeTest {
         } finally { scope.cancel() }
     }
 }
+
+/** The sight's shot threshold calibration as the app sees it, the hint to run it again, and the quiet automatic lock. */
+class ShotCalTest {
+    private class FakeTransport : Transport {
+        val sent = ArrayList<String>()
+        override var connected = true
+        override fun send(cmd: String) { sent.add(cmd) }
+        override suspend fun ensureConnected(timeoutMs: Long) = true
+        override fun disconnect() { connected = false }
+    }
+    private val toasts = ArrayList<String>()
+    private val sink = object : UiSink { override fun toast(text: String, error: Boolean) { toasts.add(text) } }
+    private fun hello(pw: Boolean, role: String) = """{"t":"hello","proto":25,"fw":"7.8","name":"Anchored","imu":true,"log":true,"id":"AAAA00000000000C","sname":"Hoyt","bow":0,"pw":$pw,"role":"$role"}"""
+    private fun session(end: Int) = """{"t":"session","counter":true,"active":true,"epoch":1700000000,"nextId":4,"dist":18,"distSrc":"user","end":$end,"endShots":0,"ends":${end - 1},"invalidEnds":0,"shots":0,"scored":0,"sum":0,"x":0,"avg":0.0,"min":0,"pending":false}"""
+    private fun end(n: Int) = """{"t":"end","n":$n,"valid":true,"arrows":6,"sum":50,"x":1,"avg":8.33,"stored":true}"""
+    private fun confirm(n: Int) = """{"t":"confirm","end":$n,"counted":4,"entered":6,"split":false}"""
+    private fun cal(state: String, thr: String = "null") = """{"t":"shotcal","state":"$state","ends":3,"need":8,"shots":18,"noise":7,"thr":$thr,"shotLo":${if (thr == "null") "null" else "5.25"},"noiseHi":${if (thr == "null") "null" else "1.75"},"cur":5.0}"""
+
+    @Test fun stateResultAndHint() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val transport = FakeTransport()
+        val ctl = SightController(scope, MemoryStore(), transport, sink)
+        try {
+            runBlocking {
+                withContext(dispatcher) { ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine(hello(false, "open")) }; delay(200)
+                withContext(dispatcher) {
+                    assertEquals(null, ctl.state.value.shotCal)           // older firmware sends none
+                    ctl.onLine(cal("running"))
+                    assertEquals("running", ctl.state.value.shotCal?.state); assertEquals(3, ctl.state.value.shotCal?.ends)
+                    // while it runs, mismatching ends raise no hint
+                    ctl.onLine(session(1))
+                    for (n in 1..4) { ctl.onLine(confirm(n)); ctl.answerConfirm("yes"); ctl.onLine(end(n)) }
+                    assertEquals(false, ctl.state.value.suggestShotCal)
+                    // the session's end brings the result: the app says so and reads the settings anew
+                    transport.sent.clear(); toasts.clear()
+                    ctl.onLine(cal("done", "3.7"))
+                    assertEquals(3.7, ctl.state.value.shotCal?.thr); assertEquals(5.25, ctl.state.value.shotCal?.shotLo)
+                    assertTrue(toasts.any { it.contains("3.7") }, "$toasts")
+                    assertTrue(transport.sent.contains("get"), "${transport.sent}")
+                    // later: 3 of the last 5 ends differ from the shot count, the app offers to calibrate anew, once
+                    ctl.onLine(end(5)); ctl.onLine(end(6))
+                    assertEquals(false, ctl.state.value.suggestShotCal)
+                    ctl.onLine(confirm(7)); ctl.onLine(end(7))
+                    ctl.onLine(confirm(8)); ctl.onLine(end(8))
+                    assertEquals(false, ctl.state.value.suggestShotCal)    // 2 of the 4 ends since the new threshold; what differed while calibrating no longer counts
+                }
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+
+    @Test fun hintAfterThreeOfFiveMismatches() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val transport = FakeTransport()
+        val ctl = SightController(scope, MemoryStore(), transport, sink)
+        try {
+            runBlocking {
+                withContext(dispatcher) { ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine(hello(false, "open")) }; delay(200)
+                withContext(dispatcher) {
+                    ctl.onLine(cal("done", "3.7")); ctl.onLine(session(1))
+                    ctl.onLine(end(1)); ctl.onLine(end(2))
+                    ctl.onLine(confirm(3)); ctl.onLine(end(3))
+                    ctl.onLine(confirm(4)); ctl.onLine(end(4))
+                    assertEquals(false, ctl.state.value.suggestShotCal)
+                    ctl.onLine(confirm(5)); ctl.onLine(end(5))
+                    assertEquals(true, ctl.state.value.suggestShotCal)
+                    // "Calibrate" starts it on the sight and takes the hint away; it is not offered again in this session
+                    ctl.shotCalStart()
+                    assertTrue(transport.sent.contains("shot cal start")); assertEquals(false, ctl.state.value.suggestShotCal)
+                    ctl.onLine(cal("off"))
+                    ctl.onLine(confirm(6)); ctl.onLine(end(6))
+                    assertEquals(false, ctl.state.value.suggestShotCal)
+                }
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+
+    /** The app locks an own sight by itself without a notice, does not lock it again on the next connections, and says nothing when it unlocks it. */
+    @Test fun automaticLockIsQuietAndHappensOnce() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val transport = FakeTransport()
+        val ctl = SightController(scope, MemoryStore(), transport, sink)
+        try {
+            runBlocking {
+                withContext(dispatcher) { ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine(hello(false, "open")) }; delay(200)
+                withContext(dispatcher) {
+                    toasts.clear()
+                    ctl.skipIntroduction()
+                    assertTrue(transport.sent.any { it.startsWith("group set ") })
+                    ctl.onLine("""{"t":"ack","cmd":"group","what":"set","pw":true}""")
+                    assertTrue(toasts.none { it.contains("lock", true) }, "no notice for the automatic lock: $toasts")
+                }
+                // two more connections: the sight is locked, the app gives the password, and neither locks again nor says anything
+                repeat(2) {
+                    withContext(dispatcher) { transport.sent.clear(); toasts.clear(); ctl.onLinkDown(); ctl.onLinkUp() }; delay(100)
+                    withContext(dispatcher) { ctl.onLine(hello(true, "locked")) }; delay(100)
+                    withContext(dispatcher) {
+                        assertTrue(transport.sent.any { it.startsWith("auth ") }, "${transport.sent}")
+                        // a status poll that crossed the unlocking is answered with the sight's "password needed": no notice either
+                        ctl.onLine("""{"t":"err","code":"auth","text":"Password needed (auth <password>)."}""")
+                        ctl.onLine("""{"t":"auth","ok":true,"role":"open","pending":false}""")
+                    }
+                    delay(300)
+                    assertTrue(transport.sent.none { it.startsWith("group set") }, "locked again: ${transport.sent}")
+                    assertTrue(toasts.isEmpty(), "notices on connecting: $toasts")
+                    assertEquals("open", ctl.state.value.role)
+                }
+                // locking by hand still gets its answer
+                withContext(dispatcher) {
+                    ctl.unlockSight(); ctl.onLine("""{"t":"ack","cmd":"group","what":"set","pw":false}""")
+                    assertTrue(toasts.isNotEmpty())
+                    toasts.clear(); ctl.lockSight(); ctl.onLine("""{"t":"ack","cmd":"group","what":"set","pw":true}""")
+                    assertTrue(toasts.isNotEmpty())
+                }
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+}

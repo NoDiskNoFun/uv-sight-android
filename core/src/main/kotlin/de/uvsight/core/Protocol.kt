@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
-const val PROTO_EXPECTED = 24
+const val PROTO_EXPECTED = 25
 const val NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 const val NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"   // app -> device (write)
 const val NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"   // device -> app (notify)
@@ -96,6 +96,7 @@ fun Msg.toTrace() = AimTrace(int("end") ?: 0, int("i") ?: 0, dbls("ms").map { it
 /** "shotsStart": the frame of a shot list; the shotItem lines follow, then shotsEnd. */
 fun Msg.toShotsStart() = EndShots(int("end") ?: 0, int("n") ?: 0, int("dist")?.takeIf { it > 0 }, dbl("sdx") ?: 15.0, dbl("sdy") ?: 4.0,
     int("modelN") ?: 0, bool("matching") ?: true, emptyList())
+fun Msg.toShotCal() = ShotCalInfo(str("state") ?: "none", int("ends") ?: 0, int("need") ?: 8, int("shots") ?: 0, int("noise") ?: 0, dbl("thr"), dbl("shotLo"), dbl("noiseHi"), dbl("cur"))
 fun Msg.toShotModel() = ShotModelInfo(int("setup") ?: 0, bool("on") ?: true, int("n") ?: 0, dbl("ky") ?: 1.0, dbl("sdy") ?: 4.0, dbls("kx"), dbl("sdx") ?: 15.0)
 
 fun Msg.toConfirm() = ConfirmMsg(int("end") ?: 0, int("counted") ?: 0, int("entered") ?: 0, bool("split") ?: false)

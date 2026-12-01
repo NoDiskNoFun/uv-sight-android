@@ -60,6 +60,7 @@ The *History* tab lists every session with its ends, average and X count, and sh
 ## Everyday things
 
 - **Battery**: the status screen shows it. The sight warns when it gets low. Charging through USB-C; the sight keeps working while it charges.
+- **The sight learns your shots**: during your first session it notes how strong your shots are and how strong everything else is (nocking, setting the bow down), by comparing with the arrows you score per end, misses entered as M. When the session ends (8 ends or more) it sets its shot threshold between the two; *Settings → Shot detection and sessions* shows the result. If it later counts a different number of shots than you score in several ends, the app offers to calibrate again.
 - **Not connected**: move the bow and tap **Connect** on the *Status* tab. The app also reconnects on its own when you save scores.
 - **Phone in the pocket**: with the session notification allowed, the connection stays alive and the notification shows the running end.
 - **A second sight, or a club mate's**: *Settings → Sights → Connect a new sight*. The app never connects to a sight it has not been introduced to.
@@ -84,7 +85,7 @@ The project publishes every new build of the app and of the sight's firmware on 
 | The sight is not in the list of *Connect a sight* | Move the bow, wait two seconds, look again. Check that Bluetooth is on and the app has the Bluetooth permission (Android settings → Apps → Nocked → Permissions). |
 | *Connected. Waiting for data from the sight…* for a long time | Move the bow once; if nothing changes, tap *Connect* again. |
 | The cant reading is far from 0° with a level bow | Calibrate again (section 4). |
-| Shots are not counted, or counted twice | *Settings → Shot detection and sessions*: raise the shot threshold if the sight counts bumps, lower it if it misses shots. |
+| Shots are not counted, or bumps are counted | *Settings → Shot detection and sessions → Calibrate the shot threshold automatically → Calibrate again*, then shoot a normal session and score every end with all its arrows. The sight sets the threshold when the session ends. Do this after moving the sight on the bow, too. By hand: lower the shot threshold if the sight misses shots, raise it if it counts bumps. |
 | The light does not come on | It only lights when it is dark **and** a session is running. Set *LED* to *On* in the settings to test it. For a barebow or traditional bow it is off on purpose. |
 | The app lost its settings after an update | The debug version of the app and the signed version cannot be installed over each other. Install the signed APK once by hand; later versions update over it. |
 

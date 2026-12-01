@@ -72,7 +72,7 @@ private val SEG_KEYS = listOf(tr("off"), tr("auto"), tr("on"), tr("normal"), tr(
 
 /** Every sight setting that has a place in a card below; the rest lands under Other in Advanced settings. */
 private val PLACED_KEYS = setOf("dark_on", "dark_off", "confirm", "bright_mode", "bright", "bright_min", "fade", "vf", "tilt_offset", "tilt_full", "blink_min", "blink_max",
-    "level_tol", "tilt_smooth", "tap_ths", "lockout", "session_end", "cutoff", "bat_mah", "ths", "timeout", "report", "tx_power")
+    "level_tol", "tilt_smooth", "tap_ths", "shot_g", "lockout", "session_end", "cutoff", "bat_mah", "ths", "timeout", "report", "tx_power")
 private val DESCS = mapOf(
     "dark_on" to tr("Fixed: the light turns on below this reading. Auto: full brightness from here down."),
     "dark_off" to tr("Fixed: the light turns off above this reading. Auto: the light starts dimly here. Keep it higher than Dark below."),
@@ -89,6 +89,7 @@ private val DESCS = mapOf(
     "vf" to tr("Only change this if you fit a different LED."),
     "level_tol" to tr("A cant up to this angle counts as level."),
     "tap_ths" to tr("Lower it if shots are missed, raise it if carrying the bow counts as a shot. The Status tab shows how strong your last shot was."),
+    "shot_g" to tr("How strong an impact has to be to count as a shot. The sight can find the value itself, see below. By hand: lower it if shots are missed, raise it if carrying the bow counts as a shot; the Status tab shows how strong your last shot was."),
     "lockout" to tr("After a shot, further impacts are ignored and the cant indicator pauses."),
     "cutoff" to tr("Below this voltage the light switches off to protect the battery. This is 0 %."),
     "ths" to tr("Lower wakes the sight with smaller movements."),
@@ -102,7 +103,7 @@ private val LABELS = mapOf(
     "bright" to tr("Brightness"), "bright_min" to tr("Start brightness"), "tilt_offset" to tr("Blinking: dimming"), "vf" to tr("LED voltage"),
     "fade" to tr("Fade time"), "tilt_full" to tr("Blinking: fastest from"), "blink_min" to tr("Blinking: slowest"), "blink_max" to tr("Blinking: fastest"),
     "tilt_smooth" to tr("Smoothing"), "session_end" to tr("End session after"),
-    "level_tol" to tr("Tolerance"), "tap_ths" to tr("Shot threshold"), "lockout" to tr("Pause after a shot"),
+    "level_tol" to tr("Tolerance"), "tap_ths" to tr("Shot threshold"), "shot_g" to tr("Shot threshold"), "lockout" to tr("Pause after a shot"),
     "cutoff" to tr("Cutoff voltage"), "ths" to tr("Wake-up sensitivity"), "timeout" to tr("Sleep after"), "report" to tr("Update the app every"),
     "tx_power" to tr("Bluetooth range"), "bat_mah" to tr("Battery capacity"),
 )
@@ -370,7 +371,10 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 // Shot detection and sessions
                 Collapsible(tr("Shot detection and sessions"), if (ses?.counter == true) tr("counter on") else tr("counter off")) {
                     SwitchRow(tr("Shot counter"), tr("Counts shots and records sessions."), ses?.counter == true, first = true) { ctl.shotsSwitch(it) }
-                    row("tap_ths", true, false); row("lockout", true, false); row("session_end", true, false)
+                    // firmware 7.8 and newer: the threshold on the impact's strength (shot_g), with its calibration; before: the per-axis tap_ths
+                    row("shot_g", true, false); row("tap_ths", true, false)
+                    state.shotCal?.let { ShotCalRow(it, ctl) }
+                    row("lockout", true, false); row("session_end", true, false)
                 }
                 Spacer(Modifier.height(14.dp))
 
@@ -881,4 +885,32 @@ private fun runLine(mi: de.uvsight.app.ModelInfo): String? {
     }
     val parts = listOfNotNull(if (mi.arrows != null) part(tr("arrows"), mi.arrowsRun) else null, if (mi.face != null) part(tr("face"), mi.faceRun) else null)
     return if (parts.isEmpty()) null else tr("Runs on this phone:") + " " + parts.joinToString(" · ")
+}
+
+/** The sight's own calibration of the shot threshold: what it is doing or found, and the button to run it (again). */
+@Composable
+private fun ShotCalRow(c: de.uvsight.core.ShotCalInfo, ctl: SightController) {
+    val uv = LocalUv.current
+    fun g(v: Double?) = fmt(v ?: 0.0, 1)
+    HorizontalDivider(color = uv.line)
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(tr("Calibrate the shot threshold automatically"), color = uv.ink)
+        Text(tr("During one training session the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. When the session ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M."), color = uv.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(when (c.state) {
+            "running" -> tr("Running: {ends} ends collected, at least {need} are needed ({shots} shots, {noise} other impacts). The threshold is set when the session ends; until then the sight counts with {cur} g.", "ends" to c.ends, "need" to c.need, "shots" to c.shots, "noise" to c.noise, "cur" to g(c.cur))
+            "done" -> tr("Calibrated: {thr} g. Your weak shots started at {shotLo} g, other impacts reached {noiseHi} g.", "thr" to g(c.thr), "shotLo" to g(c.shotLo), "noiseHi" to g(c.noiseHi)) +
+                (if (c.cur != null && c.thr != null && kotlin.math.abs(c.cur!! - c.thr!!) > 0.05) " " + tr("Changed by hand since, to {cur} g.", "cur" to g(c.cur)) else "")
+            "failed" -> tr("Not possible in the last session: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again.", "shotLo" to g(c.shotLo), "noiseHi" to g(c.noiseHi), "cur" to g(c.cur))
+            "off" -> tr("Switched off. The threshold stays at {cur} g.", "cur" to g(c.cur))
+            else -> tr("Not calibrated yet: the sight does it by itself during your next session.")
+        }, color = if (c.state == "failed") uv.red else uv.ink, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (c.state) {
+                "running" -> SecondaryButton(tr("Stop the calibration"), Modifier.weight(1f)) { ctl.shotCalCancel() }
+                "none" -> SecondaryButton(tr("Do not calibrate"), Modifier.weight(1f)) { ctl.shotCalCancel() }
+                else -> SecondaryButton(if (c.state == "off") tr("Calibrate in the next session") else tr("Calibrate again"), Modifier.weight(1f)) { ctl.shotCalStart() }
+            }
+        }
+    }
 }
