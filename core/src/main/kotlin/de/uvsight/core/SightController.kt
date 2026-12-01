@@ -305,6 +305,7 @@ class SightController(
     // ------------------------------------------------------------------ link lifecycle
     /** The transport is connected and notifications are enabled. */
     fun onLinkUp() {
+        leaving = false
         scope.launch {
             set { copy(conn = ConnState.CONNECTING) }
             val wait = CompletableDeferred<Boolean>()
@@ -348,7 +349,18 @@ class SightController(
         set { copy(rangeLive = RangeLive(), role = "none", rolePending = false, primary = true, groupInfo = null, trainers = emptyList()) }
         val wasConnected = s.conn == ConnState.CONNECTED
         setConn(ConnState.OFF)
-        if (wasConnected && !s.sightAsleep) startAutoReconnect()
+        // a link the archer (or the trainer's visit) ended on purpose is not picked up again by itself
+        if (wasConnected && !s.sightAsleep && !leaving) startAutoReconnect()
+        leaving = false
+    }
+    /** The link is being ended on purpose: no automatic reconnect when it goes down. */
+    private var leaving = false
+    /** Disconnect from the sight and stay disconnected until Connect or Reconnect is tapped (or scores are saved). */
+    fun disconnect() {
+        if (s.conn == ConnState.OFF) { stopAutoReconnect(); return }
+        leaving = true
+        stopAutoReconnect()
+        transport.disconnect()
     }
 
     fun onLinkConnecting() { setConn(ConnState.CONNECTING) }
@@ -733,7 +745,7 @@ class SightController(
     fun endSessionOnSight() { send("shots stop") }
     fun setBoard(list: List<BoardEntry>) = set { copy(board = list) }
     /** Leave the sight a trainer visited; no automatic reconnect afterwards. */
-    fun leaveSight() { stopAutoReconnect(); transport.disconnect() }
+    fun leaveSight() = disconnect()
 
     /** A trainer's short visit of one sight: connect, do the thing once the role is known, disconnect. */
     suspend fun visit(address: String, action: suspend () -> Unit): Boolean {

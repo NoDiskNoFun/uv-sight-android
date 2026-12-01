@@ -544,3 +544,44 @@ class ShotCalTest {
         } finally { scope.cancel(); dispatcher.close() }
     }
 }
+
+/** Disconnect by hand: the app stays disconnected; a link that drops by itself is picked up again. */
+class DisconnectTest {
+    private class FakeTransport : Transport {
+        var ctl: SightController? = null
+        var disconnects = 0
+        override var connected = true
+        override fun send(cmd: String) {}
+        override suspend fun ensureConnected(timeoutMs: Long) = false
+        override fun disconnect() { disconnects++; connected = false; ctl?.onLinkDown() }
+    }
+
+    @Test fun staysDisconnectedAfterDisconnect() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val transport = FakeTransport()
+        val ctl = SightController(scope, MemoryStore(), transport, object : UiSink { override fun toast(text: String, error: Boolean) {} })
+        transport.ctl = ctl
+        val hello = """{"t":"hello","proto":25,"fw":"7.8","name":"Anchored","imu":true,"log":true,"id":"AAAA00000000000D","sname":"Hoyt","bow":0,"pw":false,"role":"open"}"""
+        try {
+            runBlocking {
+                withContext(dispatcher) { ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine(hello) }; delay(200)
+                withContext(dispatcher) {
+                    assertEquals(ConnState.CONNECTED, ctl.state.value.conn)
+                    ctl.disconnect()
+                    assertEquals(1, transport.disconnects)
+                    assertEquals(ConnState.OFF, ctl.state.value.conn)
+                    assertEquals(false, ctl.state.value.autoReconnect)
+                }
+                // connected again, then the link drops by itself: the app tries to get it back
+                withContext(dispatcher) { transport.connected = true; ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine(hello) }; delay(200)
+                withContext(dispatcher) {
+                    ctl.onLinkDown()
+                    assertEquals(true, ctl.state.value.autoReconnect)
+                }
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+}

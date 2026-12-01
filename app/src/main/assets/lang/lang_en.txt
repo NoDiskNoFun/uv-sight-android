@@ -691,6 +691,7 @@ at rest, {src} = at rest, {src}
 Reconnect = Reconnect
 Runtimes get more accurate over the first weeks, as the sight learns how much power it uses. = Runtimes get more accurate over the first weeks, as the sight learns how much power it uses.
 {name}, firmware {fw} = {name}, firmware {fw}
+Disconnect = Disconnect
 
 # --- app/src/main/java/de/uvsight/app/ui/TrainerScreen.kt
 Trainer's board = Trainer's board

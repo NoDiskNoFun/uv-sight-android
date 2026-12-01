@@ -122,14 +122,19 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
         val bright = state.cfgValue("bright")
         val auto = state.cfgValue("bright_mode") == 1.0
         val src = if (b?.src == "measured") "measured" else "estimated"
-        if (s.chg == "charging") { if (state.hasLed) ReadingRow(tr("Runtime with light"), tr("Charging")); ReadingRow(if (state.hasLed) tr("Runtime resting") else tr("Runtime"), tr("Charging")) }
+        // The runtime with the light on only matters when the light can come on: not on a sight without LED,
+        // and not while the light is switched off (a barebow or traditional bow, say).
+        val lightUsed = state.hasLed && s.mode != "off"
+        if (s.chg == "charging") { if (lightUsed) ReadingRow(tr("Runtime with light"), tr("Charging")); ReadingRow(if (lightUsed) tr("Runtime resting") else tr("Runtime"), tr("Charging")) }
         else {
-            if (state.hasLed) ReadingRow(tr("Runtime with light"), if (b != null) fmtDuration(b.light) else "–", if (b != null) tr("LED {bright}{auto}, {src}", "bright" to (bright?.let { "${it.toInt()} %" } ?: ""), "auto" to (if (auto) tr(" (fully dark)") else ""), "src" to src) else "")
-            ReadingRow(if (state.hasLed) tr("Runtime resting") else tr("Runtime"), if (b != null) fmtDuration(b.rest) else "–", if (b != null) (if (state.hasLed) tr("at rest, {src}", "src" to src) else src) else "")
+            if (lightUsed) ReadingRow(tr("Runtime with light"), if (b != null) fmtDuration(b.light) else "–", if (b != null) tr("LED {bright}{auto}, {src}", "bright" to (bright?.let { "${it.toInt()} %" } ?: ""), "auto" to (if (auto) tr(" (fully dark)") else ""), "src" to src) else "")
+            ReadingRow(if (lightUsed) tr("Runtime resting") else tr("Runtime"), if (b != null) fmtDuration(b.rest) else "–", if (b != null) (if (lightUsed) tr("at rest, {src}", "src" to src) else src) else "")
         }
     }
     Spacer(Modifier.height(18.dp))
     if (state.conn == ConnState.OFF) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SecondaryButton(tr("Reconnect")) { ctl.reconnect() } }
     Text(tr("Runtimes get more accurate over the first weeks, as the sight learns how much power it uses."), color = uv.muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
-    state.hello?.let { Text(tr("{name}, firmware {fw}", "name" to it.name, "fw" to it.fw), color = uv.muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp)) }
+    state.hello?.let { Text(tr("{name}, firmware {fw}", "name" to it.name, "fw" to it.fw), color = uv.muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (state.conn == ConnState.CONNECTED) 8.dp else 24.dp)) }
+    // at the very bottom: end the connection by hand; the app then stays disconnected until Reconnect
+    if (state.conn == ConnState.CONNECTED) Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp), contentAlignment = Alignment.Center) { SecondaryButton(tr("Disconnect")) { ctl.disconnect() } }
 }

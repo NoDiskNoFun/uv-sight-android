@@ -688,6 +688,7 @@ at rest, {src} = in Ruhe, {src}
 Reconnect = Neu verbinden
 Runtimes get more accurate over the first weeks, as the sight learns how much power it uses. = Die Laufzeiten werden in den ersten Wochen genauer, weil das Visier lernt, wie viel Strom es braucht.
 {name}, firmware {fw} = {name}, Firmware {fw}
+Disconnect = Verbindung trennen
 
 # --- app/src/main/java/de/uvsight/app/ui/TrainerScreen.kt
 Trainer's board = Tafel des Trainers
