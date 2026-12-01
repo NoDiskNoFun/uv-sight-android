@@ -24,4 +24,15 @@ class ProtocolTest {
     }
     @Test fun ignoresTextLines() { assertNull(Msg.parse("Anchored connected. 'help' lists all commands.")) }
     @Test fun logEndCount() { assertEquals(2, Msg.parse("""{"t":"logEnd","last":2,"n":2}""")!!.int("n")) }
+
+    /** The battery message: charging estimate and long-term values of firmware 7.9, and an older sight's message without them. */
+    @Test fun batteryMessage() {
+        val m = Msg.parse("""{"t":"bat","light":13.5,"rest":800,"full":42,"src":"measured","rows":5,"charges":3,"idleMa":0.087,"activeMa":0.82,"ledK":1.00,"cap":85,"chgPct":64,"settling":false,"fullMv":4172,"cycles":37.4,"capMah":80,"health":94,"capN":6}""")!!.toBat()
+        assertEquals(42, m.full); assertEquals(64, m.chgPct); assertEquals(false, m.settling)
+        assertEquals(4172, m.fullMv); assertEquals(37.4, m.cycles); assertEquals(80, m.capMah); assertEquals(94, m.health); assertEquals(6, m.capN)
+        val settling = Msg.parse("""{"t":"bat","light":13.5,"rest":800,"full":7,"src":"estimate","rows":0,"charges":0,"idleMa":0.06,"activeMa":0.8,"ledK":1.0,"cap":85,"chgPct":99,"settling":true,"fullMv":null,"cycles":0.4,"capMah":null,"health":null,"capN":0}""")!!.toBat()
+        assertEquals(true, settling.settling); assertEquals(null, settling.fullMv); assertEquals(null, settling.health); assertEquals(0.4, settling.cycles)
+        val old = Msg.parse("""{"t":"bat","light":11.9,"rest":806,"full":null,"src":"estimate","rows":2,"charges":0,"idleMa":0.087,"activeMa":0.82,"ledK":1.00,"cap":85}""")!!.toBat()
+        assertEquals(null, old.full); assertEquals(null, old.chgPct); assertEquals(null, old.cycles); assertEquals(false, old.settling)
+    }
 }

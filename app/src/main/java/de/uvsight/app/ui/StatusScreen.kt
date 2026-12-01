@@ -17,6 +17,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -58,11 +65,19 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
     val stale = state.conn != ConnState.CONNECTED
     val alpha = if (stale) 0.45f else 1f
 
-    // Battery gauge
+    // Battery gauge. On the charger the voltage says nothing about the state of charge: the ring then shows a
+    // charging animation (filled up to the sight's estimate, a bright section running round) with the time left,
+    // and "Fully charged" once the sight reports full, 10 minutes after the charger finished.
     val pct = s.pct.coerceIn(0, 100)
+    val bat0 = state.bat
+    val charging = s.chg == "charging"
+    val charged = s.chg == "full"
+    val spin = rememberInfiniteTransition(label = "charging")
+    val runner by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "runner")
     Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(260.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
-            val ringColor = if (pct <= 15) uv.red else uv.gold
+            val ringColor = if (!charging && !charged && pct <= 15) uv.red else uv.gold
+            val shown = when { charged -> 100; charging -> bat0?.chgPct?.coerceIn(0, 99) ?: 0; else -> pct }
             Canvas(Modifier.size(260.dp)) {
                 val r = size.minDimension / 2
                 val c = Offset(r, r)
@@ -71,11 +86,26 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
                 drawCircle(uv.line.copy(alpha = alpha), r * 28 / 60, c, style = Stroke(1.5.dp.toPx()))
                 val ringR = r * 54 / 60
                 val stroke = Stroke(8.dp.toPx(), cap = StrokeCap.Round)
+                val topLeft = Offset(c.x - ringR, c.y - ringR); val box = Size(ringR * 2, ringR * 2)
                 drawCircle(uv.line.copy(alpha = alpha), ringR, c, style = Stroke(8.dp.toPx()))
-                drawArc(ringColor.copy(alpha = alpha), -90f, 360f * pct / 100f, false, Offset(c.x - ringR, c.y - ringR), Size(ringR * 2, ringR * 2), style = stroke)
+                if (shown > 0) drawArc(ringColor.copy(alpha = if (charging) alpha * 0.55f else alpha), -90f, 360f * shown / 100f, false, topLeft, box, style = stroke)
+                // the running section, only while the sight is connected (else the picture is old)
+                if (charging && !stale) drawArc(uv.gold, -90f + runner, 46f, false, topLeft, box, style = stroke)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$pct%", fontSize = 56.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = uv.ink.copy(alpha = alpha))
+                when {
+                    charging -> {
+                        Text(tr("Charging"), fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = uv.ink.copy(alpha = alpha))
+                        val left = bat0?.full
+                        Text(when {
+                            bat0?.settling == true -> tr("almost done, about {min} min", "min" to (left ?: 10))
+                            left != null -> tr("full in about {time}", "time" to fmtDuration(left / 60.0))
+                            else -> tr("time left not known yet")
+                        }, color = uv.muted, fontSize = 15.sp)
+                    }
+                    charged -> Text(tr("Fully charged"), fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = uv.ink.copy(alpha = alpha))
+                    else -> Text("$pct%", fontSize = 56.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = uv.ink.copy(alpha = alpha))
+                }
                 Text(fmt(s.vbat, 2) + " V", color = uv.muted, fontSize = 15.sp)
             }
         }
@@ -114,8 +144,19 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
         val thr = if (shotG != null) tr("threshold {tap} g", "tap" to fmt(shotG, 1)) else if (tap == null) "" else tr("threshold {tap} g", "tap" to (fmt(ceil(tap / 2) * 0.5, 1)))
         val lastG = s.lastShotG
         ReadingRow(tr("Last shot"), if (lastG != null) (if (s.lastShotClip) "≥ 16 g" else fmt(lastG, 1) + " g") else tr("No shot yet"), thr)
-        val full = state.bat?.full?.takeIf { s.chg == "charging" }?.let { ", full in ${fmtDuration(it / 60.0)}" } ?: ""
-        ReadingRow(tr("Charging"), ctl.chargeLabel(s.chg) + full)
+        ReadingRow(tr("Charging"), ctl.chargeLabel(s.chg), if (charging && state.bat?.settling == true) tr("the charger is done, the battery settles") else "")
+        // firmware 7.9 and newer: charge cycles, measured capacity and the health against the first measurements
+        state.bat?.takeIf { it.cycles != null }?.let { bt ->
+            val cyc = tr("{n} charge cycles", "n" to fmt(bt.cycles ?: 0.0, if ((bt.cycles ?: 0.0) < 10) 1 else 0))
+            ReadingRow(tr("Battery health"), when {
+                bt.health != null -> "${bt.health} %"
+                bt.capMah != null -> tr("still measuring")
+                else -> tr("Not measured yet")
+            }, when {
+                bt.capMah != null -> tr("about {mah} mAh, {cycles}", "mah" to bt.capMah, "cycles" to cyc)
+                else -> tr("{cycles}; needs a charge from below 60 %", "cycles" to cyc)
+            })
+        }
         val rg = state.range
         ReadingRow(tr("Arrow speed"), if (rg?.kmh != null) tr("about {kmh} km/h", "kmh" to rg.kmh) else "–", if (rg?.kmh != null) rg.name else (if (rg?.name?.isNotEmpty() == true) rg.name + ", " else "") + tr("still learning"))
         val b = state.bat

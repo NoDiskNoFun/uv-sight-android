@@ -141,7 +141,15 @@ data class StatusInfo(
 )
 
 data class BatInfo(val light: Double, val rest: Double, val full: Int?, val src: String, val rows: Int,
-                   val charges: Int, val idleMa: Double, val activeMa: Double, val ledK: Double, val cap: Int)
+                   val charges: Int, val idleMa: Double, val activeMa: Double, val ledK: Double, val cap: Int,
+                   // firmware 7.9 and newer:
+                   val chgPct: Int? = null,          // while charging: the estimated percent (the voltage says nothing then); null = unknown
+                   val settling: Boolean = false,    // the charger finished, the battery settles; "full" follows after 10 minutes
+                   val fullMv: Int? = null,          // the learned 100 % mark, mV
+                   val cycles: Double? = null,       // charged so far, in full charges (null: older firmware)
+                   val capMah: Int? = null,          // measured capacity lately
+                   val health: Int? = null,          // ... in percent of the first measurements; null until 3 deep charges
+                   val capN: Int = 0)                // charges that gave a capacity
 
 @Serializable
 data class SessionInfo(

@@ -13,7 +13,7 @@
 | `core` | Pure Kotlin: the JSON protocol of the sight, the archive on the phone, sync with the sight's log, training, CSV export/import, JSON backup. No Android dependencies, unit-tested. |
 | `app` | Android app: Bluetooth LE (Nordic UART Service), Jetpack Compose screens (Status, Training, History, Settings, Console). |
 
-The app needs firmware 5.8 or newer on the sight (protocol 16); it is written for firmware 7.8 (protocol 25) and says so when the sight's firmware is older. Signed builds: <https://github.com/NoDiskNoFun/uv-sight-android/releases/latest> (`nocked.apk`); installed once, the app updates itself from there, see "Updates" below.
+The app needs firmware 5.8 or newer on the sight (protocol 16); it is written for firmware 7.9 (protocol 26) and says so when the sight's firmware is older. Signed builds: <https://github.com/NoDiskNoFun/uv-sight-android/releases/latest> (`nocked.apk`); installed once, the app updates itself from there, see "Updates" below.
 
 ## Build
 
@@ -127,6 +127,10 @@ Each model has its own switch on the card (*Use the arrow detector*, *Use the fa
 ### Shot threshold
 
 From firmware 7.8 on the sight decides a shot by the strength of the impact (all axes together, setting `shot_g` in g) and finds that threshold itself: during a session it notes every impact, and when an end is scored, the strongest impacts, as many as arrows were scored, were the shots. At the end of the session (8 usable ends or more) it places the threshold between the shots and everything else. It runs by itself in the first session. *Settings → Shot detection and sessions* shows the threshold with its slider and, below it, *Calibrate the shot threshold automatically*: the state (not yet, running with the ends collected, the result with the weak shots and the strong other impacts, or why it was not possible) and the button to run it again or stop it (`shot cal`, `shot cal start`, `shot cal cancel`; message `shotcal`). When 3 of the last 5 scored ends of a session differed from the sight's shot count (the sight asked about them), the Training tab offers to calibrate again, once per session and not while a calibration runs. A sight with older firmware shows its per-axis threshold `tap_ths` as before and no calibration.
+
+### Charging and battery health
+
+On the charger the battery voltage is the charging voltage and says nothing about the state of charge. The Status tab therefore shows a charging display instead of the percentage: the ring is filled up to the sight's estimate (`chgPct` of the `bat` message, from the state at plug-in and the time since), a bright section runs round it, and the middle says *Charging* with the time left (`full`), or *almost done* while the battery settles after the charger finished (`settling`). The sight reports `full`, and sends the event behind the *Sight fully charged* notification, 10 minutes after the charger finished; the app then shows *Fully charged* with a still, full ring. The voltage measured at that moment is the sight's 100 % mark from then on. The *Battery health* row shows the charge cycles, the measured capacity and, after three charges of at least 40 %, the health in percent of the first measurements (firmware 7.9 and newer; an older sight shows the percentage while charging and *Charged* as soon as the charger finishes).
 
 ### Updates
 
