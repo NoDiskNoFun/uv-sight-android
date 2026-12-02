@@ -137,6 +137,14 @@ class Archive(private val store: KeyValueStore, private val clock: Clock = Syste
         if (i >= 0) { list[i] = f(list[i]); saveSessions(list) }
     }
 
+    /** A session the app keeps without a sight: stored anew after every end. */
+    fun putLocal(r: ArchiveSession) {
+        val list = sessions().toMutableList()
+        val i = list.indexOfFirst { it.key == r.key }
+        if (i >= 0) list[i] = r.copy(hidden = list[i].hidden) else list.add(r)
+        saveSessions(list)
+    }
+
     fun removeSession(key: String) { saveSessions(sessions().filter { it.key != key }); saveEnds(ends() - key) }
 
     /** An end scored in this app, for the running session. */

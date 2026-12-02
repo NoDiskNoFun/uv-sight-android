@@ -597,3 +597,87 @@ class DisconnectTest {
         } finally { scope.cancel(); dispatcher.close() }
     }
 }
+
+/** Without a sight the app keeps the sessions itself: ends, history, play mode and hints work from typed or photographed scores. */
+class WithoutSightTest {
+    private class FakeTransport : Transport {
+        val sent = ArrayList<String>()
+        var disconnects = 0
+        override var connected = false
+        override fun send(cmd: String) { sent.add(cmd) }
+        override suspend fun ensureConnected(timeoutMs: Long) = false
+        override fun disconnect() { disconnects++ }
+    }
+    private class FakeClock(var t: Long) : Clock { override fun now() = t }
+
+    @Test fun theAppKeepsTheSession() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val store = MemoryStore(); val transport = FakeTransport(); val clock = FakeClock(1_800_000_000_000L)
+        val toasts = ArrayList<String>()
+        fun controller() = SightController(scope, store, transport, object : UiSink { override fun toast(text: String, error: Boolean) { toasts.add(text) } }, clock)
+        val ctl = controller()
+        try {
+            runBlocking {
+                withContext(dispatcher) {
+                    ctl.setPhotoOnly(true)
+                    ctl.setLocalBow(Bow.RECURVE)
+                    assertEquals(Bow.RECURVE, ctl.bowKnown())
+                    ctl.setDist(18)
+                    // the first end opens a session; nothing goes to a sight
+                    for (v in listOf("X", "10", "9")) ctl.pushEntry(v)
+                    ctl.sendEnd()
+                    val st = ctl.state.value
+                    assertEquals(emptyList(), st.entries)
+                    val ses = st.session!!
+                    assertTrue(ses.active && ses.local); assertEquals(2, ses.end); assertEquals(1, ses.ends); assertEquals(3, ses.scored); assertEquals(29, ses.sum); assertEquals(1, ses.x)
+                    assertEquals(1, st.lastEnd!!.n); assertEquals(29, st.lastEnd!!.sum)
+                    val key = st.currentSessionKey!!
+                    assertTrue(key.startsWith("local-"))
+                    // it is in the history at once, as a session of the app, with the bow and the end's details
+                    val r = st.sessions.single()
+                    assertEquals(key, r.key); assertTrue(r.local && !r.hasSightKey); assertEquals(1, r.ends); assertEquals(3, r.scored); assertEquals(Bow.RECURVE, r.bow)
+                    val e = st.ends[key]!!.single()
+                    assertEquals(listOf("X", "10", "9"), e.scores); assertEquals(18, e.dist); assertEquals(29, e.sum)
+                    // a second end, ten minutes later, from a photo: the positions are kept with it
+                    clock.t += 10 * 60_000L
+                    ctl.applyPhotoScores(listOf(9, 8, 0), listOf(Hit(10.0, 5.0, 9), Hit(-30.0, 12.0, 8), Hit(250.0, 0.0, 0)))
+                    ctl.sendEnd()
+                    val s2 = ctl.state.value
+                    assertEquals(2, s2.session!!.ends); assertEquals(6, s2.session!!.scored); assertEquals(46, s2.session!!.sum)
+                    assertEquals(10, s2.sessions.single().min); assertEquals(46.0 / 6, s2.sessions.single().avg, 1e-9)
+                    assertEquals(3, s2.ends[key]!![1].hits!!.size); assertEquals(listOf("9", "8", "M"), s2.ends[key]!![1].scores)
+                    assertTrue(transport.sent.isEmpty(), "nothing is sent without a sight: ${transport.sent}")
+                }
+                // the session survives a restart of the app
+                val again = controller()
+                withContext(dispatcher) {
+                    assertTrue(again.state.value.photoOnly); assertEquals(3, again.state.value.session!!.end); assertEquals(Bow.RECURVE, again.state.value.localBow)
+                    // End session closes it; it stays in the history
+                    again.endSession()
+                    assertEquals(null, again.state.value.session); assertEquals(1, again.state.value.sessions.size)
+                    assertTrue(toasts.last().contains("2"), toasts.last())
+                    // the next end opens a new session
+                    clock.t += 60_000L
+                    again.pushEntry("7"); again.sendEnd()
+                    assertEquals(2, again.state.value.sessions.size); assertEquals(1, again.state.value.session!!.ends)
+                    // an end after a long pause does not continue the old session
+                    clock.t += SightController.LOCAL_PAUSE_MS + 60_000L
+                    again.pushEntry("8"); again.sendEnd()
+                    assertEquals(3, again.state.value.sessions.size); assertEquals(1, again.state.value.session!!.ends); assertEquals(8, again.state.value.session!!.sum)
+                    // deleting the running session closes it and removes its ends
+                    val running = again.state.value.sessions.first { it.key == again.state.value.currentSessionKey }
+                    again.deleteLocalSession(running)
+                    assertEquals(null, again.state.value.session); assertEquals(2, again.state.value.sessions.size); assertEquals(null, again.state.value.ends[running.key])
+                    // back to the mode with a sight: no session of the app stays open, the history keeps what was scored
+                    again.pushEntry("9"); again.sendEnd()
+                    assertTrue(again.state.value.session!!.local)
+                    again.setPhotoOnly(false)
+                    assertEquals(null, again.state.value.session); assertEquals(3, again.state.value.sessions.size)
+                    // sessions of the app are never offered to a sight
+                    assertTrue(again.state.value.sessions.none { it.hasSightKey })
+                }
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+}

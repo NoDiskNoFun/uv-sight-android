@@ -102,8 +102,8 @@ fun UvSightApp(vm: SightViewModel) {
             NavigationBar(containerColor = uv.surface) {
                 val tabs = buildList {
                     if (!state.photoOnly) add(Triple(View.STATUS, tr("Status"), Icons.Outlined.Speed))
-                    add(Triple(View.TRAINING, if (state.photoOnly) tr("Scoring") else if (state.group.role == "trainer") tr("Board") else tr("Training"), Icons.Outlined.GpsFixed))
-                    if (!state.photoOnly) add(Triple(View.HISTORY, tr("History"), Icons.Filled.History))
+                    add(Triple(View.TRAINING, if (state.photoOnly) tr("Training") else if (state.group.role == "trainer") tr("Board") else tr("Training"), Icons.Outlined.GpsFixed))
+                    add(Triple(View.HISTORY, tr("History"), Icons.Filled.History))
                     add(Triple(View.SETTINGS, tr("Settings"), Icons.Filled.Settings))
                     if (state.consoleEnabled && !state.photoOnly) add(Triple(View.CONSOLE, tr("Console"), Icons.Filled.Terminal))
                 }
@@ -122,7 +122,8 @@ fun UvSightApp(vm: SightViewModel) {
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            val view = if (state.photoOnly && state.view != View.SETTINGS) View.TRAINING else state.view
+            // without a sight there is no Status and no Console
+            val view = if (state.photoOnly && (state.view == View.STATUS || state.view == View.CONSOLE)) View.TRAINING else state.view
             when (view) {
                 View.STATUS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) { StatusScreen(state, ctl, connect) }
                 View.TRAINING -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
@@ -199,7 +200,7 @@ fun UvSightApp(vm: SightViewModel) {
 private fun Header(state: AppState) {
     val uv = LocalUv.current
     val text = when {
-        state.photoOnly -> tr("Photo scoring")
+        state.photoOnly -> tr("Without a sight")
         state.conn == ConnState.OFF && state.sightAsleep -> tr("Sight asleep")
         state.conn == ConnState.OFF && state.autoReconnect -> tr("Reconnecting…")
         state.conn == ConnState.OFF -> tr("Not connected")

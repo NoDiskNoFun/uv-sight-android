@@ -60,7 +60,10 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
     var askSkip by remember { mutableStateOf(false) }
     var askStop by remember { mutableStateOf(false) }
 
-    if (state.photoOnly) { PhotoOnlyScreen(state, ctl, vm, onPhoto); return }
+    // Without a sight the app keeps the session itself: the same tab, minus what only a sight can tell
+    // (shot count, aiming angle, the trace, skipping counted shots).
+    val local = state.photoOnly
+    if (!local) {
     GroupBanner(state)
     // the shot count kept differing from the scored arrows: the threshold no longer fits (the sight was moved on the bow, say)
     if (state.suggestShotCal) {
@@ -76,12 +79,13 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
     if (off) { EmptyBox(tr("The shot counter is off.")) { PrimaryButton(tr("Turn shot counter on")) { ctl.counterOn() } }; return }
     if (idle) { EmptyBox(tr("No session running. The first shot starts one automatically.")) { SecondaryButton(tr("Start session now")) { ctl.startSession() } }; return }
     if (!run) { EmptyBox(tr("Connect to the sight on the Status tab first.")); return }
+    }
 
     val dash = "–"
     UvCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Text(if (known) tr("End {end}", "end" to ses!!.end) else tr("Scoring"), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = uv.ink)
-            Row(verticalAlignment = Alignment.Bottom) {
+            Text(if (known) tr("End {end}", "end" to ses!!.end) else if (local) tr("End {end}", "end" to 1) else tr("Scoring"), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = uv.ink)
+            if (!local) Row(verticalAlignment = Alignment.Bottom) {
                 Text(if (known) ses!!.endShots.toString() else dash, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = uv.ink)
                 Spacer(Modifier.width(4.dp))
                 Text(if (known && ses!!.endShots == 1) tr("shot counted") else tr("shots counted"), color = uv.muted)
@@ -106,7 +110,8 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             val sessionHints = remember(state.currentSessionKey, state.ends, state.hints) { state.currentSessionKey?.let { ctl.sessionHints(it) } ?: emptyList() }
             for (h in sessionHints) Text("• $h", color = uv.ink, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        if (!connected) { Spacer(Modifier.height(10.dp)); Text(tr("Not connected. Keep scoring: the app reconnects when you tap Save."), color = uv.muted, fontSize = 14.sp) }
+        if (!connected && !local) { Spacer(Modifier.height(10.dp)); Text(tr("Not connected. Keep scoring: the app reconnects when you tap Save."), color = uv.muted, fontSize = 14.sp) }
+        if (local && !known) { Spacer(Modifier.height(10.dp)); Text(tr("Without a sight: tap the scores of an end or score it from a photo, then Save end. The first end starts a session; History, the hints from where the arrows sit, and the play mode work from there. What only a sight measures (shot count, aiming angle, cant, hold) is left out."), color = uv.muted, fontSize = 14.sp) }
     }
     if (state.game.enabled) { Spacer(Modifier.height(12.dp)); PlayCard(state, ctl) }
 
@@ -123,7 +128,7 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
         Spacer(Modifier.width(4.dp))
         RoundButton("+") { ctl.distPlus() }
         Spacer(Modifier.weight(1f))
-        Text(state.lastAng, color = uv.muted, fontSize = 13.sp)
+        if (!local) Text(state.lastAng, color = uv.muted, fontSize = 13.sp)
         // the aim trace of the last shot of the open end; the dialog says so when the sight has none for it
         val lastShot = (ses?.endShots ?: 0) - 1
         if (connected && known && lastShot >= 0) {
@@ -173,7 +178,7 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
         modifier = Modifier.fillMaxWidth().height(54.dp), enabled = !busy && state.entries.isNotEmpty()) { ctl.sendEnd(); deleteGallery() }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SecondaryButton(tr("Skip end"), Modifier.weight(1f), enabled = !busy && known && (ses?.endShots ?: 0) > 0) { askSkip = true }
+        if (!local) SecondaryButton(tr("Skip end"), Modifier.weight(1f), enabled = !busy && known && (ses?.endShots ?: 0) > 0) { askSkip = true }
         SecondaryButton(tr("End session"), Modifier.weight(1f), enabled = !busy && known) { askStop = true }
     }
     Spacer(Modifier.height(24.dp))
@@ -186,9 +191,9 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             dismissButton = { TextButton(onClick = { askSkip = false }) { Text(tr("Cancel")) } })
     }
     if (askStop) {
-        var text = "The session is saved to the sight's log."
-        if (state.entries.isNotEmpty()) text += " Scores you haven't saved yet are lost."
-        if ((ses?.endShots ?: 0) > 1) text += " The ${ses!!.endShots} shots of the open end are stored as invalid."
+        var text = if (local) tr("The session is closed and stays in History. The next end you save starts a new one.") else "The session is saved to the sight's log."
+        if (state.entries.isNotEmpty()) text += if (local) " " + tr("Scores you haven't saved yet are lost.") else " Scores you haven't saved yet are lost."
+        if (!local && (ses?.endShots ?: 0) > 1) text += " The ${ses!!.endShots} shots of the open end are stored as invalid."
         AlertDialog(onDismissRequest = { askStop = false }, title = { Text(tr("End session?")) }, text = { Text(text) },
             confirmButton = { TextButton(onClick = { askStop = false; ctl.endSession() }) { Text(tr("End session"), color = uv.red) } },
             dismissButton = { TextButton(onClick = { askStop = false }) { Text(tr("Cancel")) } })
@@ -283,33 +288,6 @@ fun rememberGalleryDeleter(state: AppState, vm: SightViewModel): () -> Unit {
         }
         vm.galleryUri = null; vm.galleryScored = false
     }
-}
-
-/** Photo scoring only (no sight): the photo button, the scores it produced and a Done button. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PhotoOnlyScreen(state: AppState, ctl: SightController, vm: SightViewModel, onPhoto: (java.io.File) -> Unit) {
-    val uv = LocalUv.current
-    UvCard {
-        Text(tr("Scoring from photos"), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = uv.ink)
-        Spacer(Modifier.height(6.dp))
-        Text(tr("Photograph the face with the arrows in it, mark the face and the arrows, and the rings are scored. ") +
-            if (state.photo.collect) tr("Every scored photo is kept as training data (Settings → Photo scoring → Export).")
-            else tr("Turn on Collect training data under Settings → Photo scoring if these photos should help train the arrow detector."), color = uv.muted, fontSize = 14.sp)
-    }
-    FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp).heightIn(min = 58.dp)
-        .border(2.dp, uv.line, SmallShape).padding(8.dp), verticalArrangement = Arrangement.Center) {
-        if (state.entries.isEmpty()) Text(tr("The scores of the last photo appear here"), color = uv.muted, modifier = Modifier.padding(6.dp))
-        else {
-            for (v in state.entries) Chip(v)
-            Text(state.entries.sumOf { points(it) }.toString(), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
-        }
-    }
-    PhotoButton(state, vm, enabled = true, onPhoto = onPhoto)
-    Spacer(Modifier.height(10.dp))
-    val deleteGallery = rememberGalleryDeleter(state, vm)
-    PrimaryButton(tr("Done"), modifier = Modifier.fillMaxWidth().height(54.dp), enabled = state.entries.isNotEmpty()) { ctl.clearEntries(); deleteGallery() }
-    Spacer(Modifier.height(24.dp))
 }
 
 /** The aim trace of one shot: the pin's path over the last 1.9 s before the release (cant sideways, angle up/down), plus hold and release figures. */

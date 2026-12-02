@@ -67,7 +67,7 @@ import de.uvsight.core.tr
 /** Keys of the segment labels and face names, which Seg() and the photo screen translate on display. */
 @Suppress("unused")
 private val SEG_KEYS = listOf(tr("off"), tr("auto"), tr("on"), tr("normal"), tr("inverted"), tr("fixed"), tr("light"), tr("medium"), tr("strong"),
-    tr("Camera"), tr("Gallery"), tr("With sight"), tr("Photos only"), tr("Spot 40 cm"), tr("end"), tr("ends"), tr("shot"), tr("shots"), tr("arrow"), tr("arrows"),
+    tr("Camera"), tr("Gallery"), tr("With sight"), tr("Without sight"), tr("Spot 40 cm"), tr("end"), tr("ends"), tr("shot"), tr("shots"), tr("arrow"), tr("arrows"),
     tr("Single"), tr("User"), tr("Trainer"))
 
 /** Every sight setting that has a place in a card below; the rest lands under Other in Advanced settings. */
@@ -295,7 +295,16 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            if (state.photoOnly) { /* nothing of the sight applies */ }
+            if (state.photoOnly) {
+                // Without a sight nothing of the sight's settings applies; the bow, which the sight would know, is chosen here
+                UvCard {
+                    val labels = (0..3).map { de.uvsight.core.Bow.label(it) }
+                    val bow = state.localBow
+                    DropRow(tr("Bow"), tr("Without a sight the app cannot know the bow. It words the hints and, on spot faces, decides the compound rule (only the inner ring scores 10)."),
+                        bow?.let { de.uvsight.core.Bow.label(it) } ?: tr("Not set"), labels, first = true) { picked -> ctl.setLocalBow(labels.indexOf(picked).takeIf { it >= 0 }) }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
             else if (!connected) EmptyBox(tr("Connect to the sight on the Status tab to change settings."))
             else if (cfg == null) EmptyBox(if (state.cfgGaveUp) tr("The settings didn't arrive completely. Move closer to the sight and try again.") else tr("Loading settings…")) {
                 if (state.cfgGaveUp) SecondaryButton(tr("Try again")) { ctl.retryCfg() }
@@ -652,7 +661,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             Spacer(Modifier.height(14.dp))
 
             // Play mode (phone-side)
-            if (!state.photoOnly) Collapsible(tr("Play mode"), if (state.game.enabled) tr("on") + ", " + tr("{n} goals", "n" to state.goals.size) + ", " + tr("{n} badges", "n" to ctl.allBadgeDefs().size) else tr("off")) {
+            Collapsible(tr("Play mode"), if (state.game.enabled) tr("on") + ", " + tr("{n} goals", "n" to state.goals.size) + ", " + tr("{n} badges", "n" to ctl.allBadgeDefs().size) else tr("off")) {
                 val gp = state.game
                 SwitchRow(tr("Play mode"), tr("Personal bests with confetti, training streaks, the steady-hand score, badges and a daily goal. All against your own earlier results, never against others."), gp.enabled, first = true) { ctl.setGamePrefs(gp.copy(enabled = it)) }
                 if (gp.enabled) {
@@ -707,13 +716,14 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     }
                 }
             }
-            if (!state.photoOnly) Spacer(Modifier.height(14.dp))
-            // Hints after an end and the notifications (phone-side settings)
-            if (!state.photoOnly) Collapsible(tr("Hints and notifications"), (if (state.hints.enabled) tr("hints on") else tr("hints off")) + ", " +
-                tr("{n} of {total} notifications", "n" to listOf(state.notif.session, state.notif.rangeVibe, state.notif.autoEnd, state.notif.lowBat, state.notif.chargeFull).count { it }, "total" to 5)) {
+            Spacer(Modifier.height(14.dp))
+            // Hints after an end and the notifications (phone-side settings). Without a sight there is nothing to notify about.
+            Collapsible(if (state.photoOnly) tr("Hints") else tr("Hints and notifications"), (if (state.hints.enabled) tr("hints on") else tr("hints off")) + (if (state.photoOnly) "" else ", " +
+                tr("{n} of {total} notifications", "n" to listOf(state.notif.session, state.notif.rangeVibe, state.notif.autoEnd, state.notif.lowBat, state.notif.chargeFull).count { it }, "total" to 5))) {
                 val hp = state.hints
                 GroupTitle(tr("Hints"))
-                SwitchRow(tr("Hints after each end"), tr("Under the last end and in the session details: where the group sits, how steady the hold was, cant, release, rhythm. Always compared with your own earlier ends."), hp.enabled, first = true) { ctl.setHintPrefs(hp.copy(enabled = it)) }
+                SwitchRow(tr("Hints after each end"), if (state.photoOnly) tr("Under the last end and in the session details: where the group sits and how it spreads, from the ends you scored from a photo. Always compared with your own earlier ends. Hold, cant and release need a sight.")
+                    else tr("Under the last end and in the session details: where the group sits, how steady the hold was, cant, release, rhythm. Always compared with your own earlier ends."), hp.enabled, first = true) { ctl.setHintPrefs(hp.copy(enabled = it)) }
                 HorizontalDivider(color = uv.line)
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -725,6 +735,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { ctl.setHintPrefs(hp.copy(clickMmAt18 = (t.replace(',', '.').toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0))) }))
                 }
+                if (!state.photoOnly) {
                 GroupTitle(tr("Notifications and vibration"))
                 val n = state.notif
                 SwitchRow(tr("Session notification"), tr("Shows the running session (end, arrow, average) and keeps the connection alive while the phone is in your pocket. Off: the connection only lasts while the app is open."), n.session, first = true) { ctl.setNotifPrefs(n.copy(session = it)) }
@@ -734,6 +745,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 SwitchRow(tr("Sight battery low"), tr("Warns below {LOWBATPCT} % and when the sight locks the light.", "LOWBATPCT" to SightController.LOW_BAT_PCT), n.lowBat) { ctl.setNotifPrefs(n.copy(lowBat = it)) }
                 SwitchRow(tr("Charging finished"), tr("Tells you when the sight is full while it is connected over USB."), n.chargeFull) { ctl.setNotifPrefs(n.copy(chargeFull = it)) }
                 Note(tr("If the notification disappears when the screen is off, exclude Nocked from your phone's battery optimisation."))
+                }
             }
             Spacer(Modifier.height(14.dp))
 
@@ -759,8 +771,8 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 HorizontalDivider(color = uv.line)
                 UpdateRows(vm.updates, ctl, connected) { t, err -> vm.toast(t, err) }
                 HorizontalDivider(color = uv.line)
-                SegRow(tr("Use the app"), if (state.photoOnly) tr("Photo scoring only: no Bluetooth, no sight. Score from photos and collect training data, for example on a club mate's phone.")
-                    else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Photos only" else "With sight", listOf("With sight", "Photos only"), first = true) { ctl.setPhotoOnly(it == "Photos only") }
+                SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
+                    else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
                 val li = state.loginfo
                 Note(tr("App {APPVERSION}", "APPVERSION" to de.uvsight.app.BuildConfig.VERSION_NAME) + (state.hello?.let { ", firmware ${it.fw}" } ?: "") +
                     (li?.let { if (it.ok) tr(". The sight stores {v} {v2} (room for about {capacity}).", "v" to it.count, "v2" to (if (it.count == 1) tr("session") else tr("sessions")), "capacity" to (it.capacity / 1000 * 1000)) else tr(". The sight's session memory is not working.") } ?: ""))

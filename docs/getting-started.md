@@ -80,6 +80,10 @@ The project publishes every new build of the app and of the sight's firmware on 
 
 **Score from photo** on the Training tab photographs the face. The app looks for the face by its colours and marks it for you (the classical face finder, on by default under *Settings → Photo scoring*); **Face** on the arrow step leads back to check it, and you can drag every point. If it finds nothing, or you switched it off, you mark the centre of the face and four points on the edge of the blue ring yourself (on a 40 cm spot face each of the three spots in turn, top to bottom, with **Next spot** between them). Then you mark the arrows where they enter the face; the app reads the rings, on a spot face from the spot the arrow sits in. A spot shows the rings 10 to 6; outside the blue is a miss. With a compound (the bow type set on the sight) the indoor rule applies on spots: only the small inner ring scores 10, the rest of the 10 zone scores 9. Once enough photos have been collected (*Settings → Photo scoring → Collect training data*), a model can be trained on a computer that finds the arrows on its own and checks the face the classical finder found; the app then proposes the marks, and you only check them. That part is described on the project page under "Detection models".
 
+## Using the app without a sight
+
+The app also works without a sight: *Settings → App and firmware → Use the app → Without sight*. You then type the scores of each end on the Training tab, or use **Score from photo**, and tap **Save end**. The app keeps the session itself: the first end starts it, **End session** closes it. History, the play mode and the hints that come from where the arrows sit work as described above. Choose your bow under *Settings → Bow*, because without a sight the app cannot know it. What only a sight measures is left out: the shot count, the aiming angle, cant and hold.
+
 ## If something does not work
 
 | What you see | What to do |

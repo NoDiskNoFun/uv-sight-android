@@ -28,6 +28,7 @@ data class ArchiveSession(
     val owner: String? = null,                // the archer's app id on a shared sight, null = no owner
     val ownerName: String? = null,
     val bow: Int? = null,                     // the bow the session was shot with (Bow.*), null = not known (before firmware 7.7)
+    val local: Boolean = false,               // kept by the app alone, without a sight: no shot count, no angles, never on a sight
 ) {
     val sortTime: Long get() = endedAt ?: importedAt
     val startedAt: Long? get() = endedAt?.let { it - min * 60_000L }
@@ -159,8 +160,12 @@ data class SessionInfo(
     val shots: Int = 0, val scored: Int = 0, val sum: Int = 0, val x: Int = 0, val avg: Double = 0.0,
     val min: Int = 0, val pending: Boolean = false,
     val owner: String? = null, val ownerName: String? = null,
+    // a session the app keeps itself, without a sight: its key, when it started and when its last end was saved
+    val localKey: String? = null, val startedAt: Long? = null, val lastEndAt: Long? = null,
 ) {
-    val key: String? get() = if (active && epoch != null && nextId != null) "$epoch-$nextId" else null
+    val key: String? get() = if (!active) null else localKey ?: if (epoch != null && nextId != null) "$epoch-$nextId" else null
+    /** Kept by the app without a sight. */
+    val local: Boolean get() = localKey != null
 }
 
 data class LevelInfo(val mode: String, val style: String, val cal: Boolean, val angle: String,

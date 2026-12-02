@@ -88,7 +88,7 @@ fun HistoryScreen(state: AppState, ctl: SightController, vm: SightViewModel) {
 
     LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
         item {
-            if (!state.autoCopy) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!state.autoCopy && !state.photoOnly) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton(tr("Get from sight"), Modifier.weight(1f)) { ctl.requestLogNow() }
                 SecondaryButton(tr("Copy to sight"), Modifier.weight(1f), enabled = state.copyProgress.isEmpty()) { ctl.copyToSight() }
             }
@@ -113,14 +113,14 @@ fun HistoryScreen(state: AppState, ctl: SightController, vm: SightViewModel) {
                 Spacer(Modifier.height(14.dp))
             }
         }
-        if (list.isEmpty()) item { EmptyBox(tr("No sessions yet. Finished sessions appear here once the app has been connected to the sight.")) }
+        if (list.isEmpty()) item { EmptyBox(if (state.photoOnly) tr("No sessions yet. Save an end on the Training tab and its session appears here.") else tr("No sessions yet. Finished sessions appear here once the app has been connected to the sight.")) }
         else item {
             UvCard(padding = 0) {
                 list.forEachIndexed { i, r ->
                     if (i > 0) HorizontalDivider(color = uv.line)
                     Box(Modifier.fillMaxWidth().clickable { shown = r }) {
                     val sightOf = state.sights.firstOrNull { it.id == r.sightId }
-                    if (sightOf != null || state.sights.size > 1) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp)) { SightBadge(sightOf, unknown = sightOf == null) }
+                    if ((sightOf != null || state.sights.size > 1) && !r.local) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp)) { SightBadge(sightOf, unknown = sightOf == null) }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(fmtDate(r) + (r.ownerName?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""), fontWeight = FontWeight.SemiBold, color = if (r.hidden) uv.muted else uv.ink)
@@ -149,11 +149,18 @@ fun HistoryScreen(state: AppState, ctl: SightController, vm: SightViewModel) {
                 Column {
                     Text(fmtDate(r) + tr(": {ends} ends, {scored} arrows, average {avg}.", "ends" to r.ends, "scored" to r.scored, "avg" to (fmt(r.avg, 2))), color = uv.muted)
                     Spacer(Modifier.height(12.dp))
+                    if (r.local) {
+                        // kept without a sight: there is no second copy
+                        SecondaryButton(tr("Delete"), Modifier.fillMaxWidth(), danger = true) { removing = null; ctl.deleteLocalSession(r) }
+                        Text(tr("This session was scored without a sight and exists only on this phone. Deleted, it is gone; only your backup files still have it."), color = uv.muted, fontSize = 12.sp)
+                    } else {
                     if (!r.hidden) PrimaryButton(tr("Remove from phone"), Modifier.fillMaxWidth()) { removing = null; ctl.removeFromPhone(r) }
                     Text(tr("The sight keeps its copy as a backup."), color = uv.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-                    if (r.hasSightKey) {
+                    // deleting on the sight needs the sight
+                    if (r.hasSightKey && !state.photoOnly) {
                         SecondaryButton(tr("Remove completely"), Modifier.fillMaxWidth(), danger = true) { removing = null; ctl.removeCompletely(r) }
                         Text(tr("Also deleted on the sight. Only your backup files still have it."), color = uv.muted, fontSize = 12.sp)
+                    }
                     }
                 }
             },
@@ -177,7 +184,7 @@ private fun SessionDialog(r: ArchiveSession, ends: List<EndDetail>, ctl: SightCo
                 lines.add(tr("{ends} ends, {scored} arrows scored, average {avg}, {x} X, {r} min.", "ends" to r.ends, "scored" to r.scored, "avg" to (fmt(r.avg, 2)), "x" to r.x, "r" to r.min))
                 if (r.invalidEnds > 0) lines.add(tr("{invalidEnds} invalid ends with {invalidArrows} arrows.", "invalidEnds" to r.invalidEnds, "invalidArrows" to r.invalidArrows))
                 if (r.mismatch) lines.add(tr("Counts corrected by hand."))
-                lines.add(if (r.manual) tr("Ended by hand.") else tr("Ended automatically."))
+                lines.add(if (r.local) tr("Scored without a sight.") else if (r.manual) tr("Ended by hand.") else tr("Ended automatically."))
                 Text(lines.joinToString(" "), color = uv.muted, fontSize = 14.sp)
                 val sessionHints = remember(r.key, ends.size) { ctl.sessionHints(r.key) }
                 for (h in sessionHints) Text("• $h", color = uv.ink, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))

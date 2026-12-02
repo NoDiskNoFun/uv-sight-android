@@ -303,7 +303,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
         proposalsShown = true
         // Candidates above the confidence threshold; when the sight counted the shots of this end, that count wins:
         // too many proposals are cut to the most confident ones, too few are topped up with the next best.
-        val expected = state.session?.takeIf { it.active }?.endShots?.takeIf { it > 0 } ?: endShots?.shots?.size?.takeIf { it > 0 }
+        val expected = state.session?.takeIf { it.active && !it.local }?.endShots?.takeIf { it > 0 } ?: endShots?.shots?.size?.takeIf { it > 0 }
         val sorted = dets.sortedByDescending { it.conf }
         val chosen = when {
             expected == null -> sorted.filter { it.conf >= prefs.modelConf }
@@ -521,7 +521,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                     PrimaryButton(if (last) tr("Next") else tr("Next spot"), Modifier.weight(1f), enabled = geometry != null && (!last || allFaces)) { nextFace() }
                 }
             } else {
-                val sightShots = state.session?.takeIf { it.active }?.endShots
+                val sightShots = state.session?.takeIf { it.active && !it.local }?.endShots
                 // the group centre refers to one face; on a spot face the arrows sit on three, so it is left out there
                 val hits = if (spotCount == 1 && geometry != null) marks.map { m -> Scoring.mmFromCenter(geometry.toFace(Pt(m.pos.x.toDouble(), m.pos.y.toDouble())), faceType) } else emptyList()
                 val gc = Scoring.groupCenterMm(hits)

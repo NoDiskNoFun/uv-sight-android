@@ -61,7 +61,8 @@ data class AppState(
     // console
     val console: List<ConsoleLine> = emptyList(),
     val consoleEnabled: Boolean = false,
-    val photoOnly: Boolean = false,      // "Photo scoring only" mode: no sight, no Bluetooth, just photos and training data
+    val photoOnly: Boolean = false,      // the mode "Without a sight": no Bluetooth; the app keeps the sessions itself (scores typed or from photos)
+    val localBow: Int? = null,           // without a sight: the bow type chosen in the app (Bow.*), null = not set
     val sight: SightInfo? = null,        // the sight of the current/last link, once it said hello
     val sights: List<SightInfo> = emptyList(),
     val preferredSightId: String? = null, // connect only to this sight (null = whichever is awake)
@@ -147,6 +148,9 @@ class SightController(
         const val ENDS_BACKFILL_KEY = "uvsight.endsBackfill.v1"
         const val CONSOLE_KEY = "uvsight.console"
         const val MODE_KEY = "uvsight.mode"
+        const val LOCAL_BOW_KEY = "uvsight.localBow"
+        /** Without a sight: an end saved after a pause this long starts a new session. */
+        const val LOCAL_PAUSE_MS = 3L * 3600 * 1000
         const val PREFER_SIGHT_KEY = "uvsight.sight.prefer"
         const val PREFER_ADDRESS_KEY = "uvsight.ble.prefer"   // read by the Bluetooth layer: only this address is accepted
         const val NOTIF_KEY = "uvsight.notif"
@@ -254,8 +258,10 @@ class SightController(
         loadBadges()
         set { copy(distM = store.get(DIST_KEY)?.toIntOrNull() ?: 0, showHidden = store.get(SHOW_HIDDEN_KEY) == "1",
             autoCopy = store.get(AUTOCOPY_KEY) != "off", consoleEnabled = store.get(CONSOLE_KEY) == "1", notif = notif, photo = photo,
-            photoOnly = store.get(MODE_KEY) == "photo", sights = archive.sights(), preferredSightId = store.get(PREFER_SIGHT_KEY)?.takeIf { it.isNotEmpty() }, hints = hints) }
+            photoOnly = store.get(MODE_KEY) == "photo", localBow = store.get(LOCAL_BOW_KEY)?.toIntOrNull()?.takeIf { it in 0..3 }, sights = archive.sights(), preferredSightId = store.get(PREFER_SIGHT_KEY)?.takeIf { it.isNotEmpty() }, hints = hints) }
         if (s.photoOnly) set { copy(view = View.TRAINING) }
+        // a remembered session belongs to the mode it was kept in
+        if (s.session != null && s.session?.local != s.photoOnly) set { copy(session = null) }
         refreshHistory()
     }
 
@@ -992,6 +998,7 @@ class SightController(
     fun sendEnd() {
         val st = s
         if (st.entries.isEmpty() || st.awaitingEnd || st.reconnecting) return
+        if (st.photoOnly) { saveLocalEnd(); return }
         scope.launch {
             withConnection {
                 val tokens = s.entries.map { when (it) { "X" -> "x"; "M" -> "0"; else -> it } }
@@ -1014,7 +1021,69 @@ class SightController(
 
     /** Skip the open end (after the UI asked). */
     fun skipEnd() { scope.launch { withConnection { set { copy(entries = emptyList()) }; saveTraining(); send("score skip" + distSuffix()) } } }
-    fun endSession() { scope.launch { withConnection { send("shots stop") } } }
+    fun endSession() {
+        if (s.photoOnly) {
+            // as with a sight: scores typed but not saved go with the session
+            closeLocalSession(true)
+            set { copy(entries = emptyList(), pendingHits = null, pendingMatch = null, pendingMatchSrc = null) }; saveTraining()
+            return
+        }
+        scope.launch { withConnection { send("shots stop") } }
+    }
+
+    // ---- without a sight: the app keeps the session ----
+    /**
+     * Saves the entries as the next end of the app's own session. The first end opens a session; an end after a
+     * long pause closes the old one and opens a new one. The session is written to the archive after every end,
+     * so History, the hints and the play mode have it at once.
+     */
+    private fun saveLocalEnd() {
+        val entries = s.entries
+        val now = clock.now()
+        var ses = s.session?.takeIf { it.active && it.local }
+        if (ses != null && now - (ses.lastEndAt ?: ses.startedAt ?: now) > LOCAL_PAUSE_MS) { closeLocalSession(false); ses = null }
+        if (ses == null) ses = SessionInfo(counter = true, active = true, localKey = "local-$now", startedAt = now)
+        val key = ses.localKey!!; val start = ses.startedAt ?: now
+        val sum = entries.sumOf { points(it) }; val x = entries.count { it == "X" }
+        val dist = s.distM.takeIf { it > 0 }
+        val e = EndMsg(n = ses.end, valid = true, arrows = entries.size, sum = sum, x = x, avg = sum.toDouble() / entries.size, reason = null,
+            dist = dist, distSrc = if (dist != null) "user" else null, setup = null, ang = null, angSd = null, angN = null,
+            cant = null, cantMax = null, canted = null, cantN = null, stored = true)
+        val before = gameSnapshot()
+        archive.recordEnd(key, e, entries, s.pendingHits)
+        val scored = ses.scored + entries.size; val total = ses.sum + sum
+        val next = ses.copy(end = ses.end + 1, ends = ses.ends + 1, shots = scored, scored = scored, sum = total, x = ses.x + x,
+            avg = total.toDouble() / scored, min = ((now - start) / 60_000L).toInt(), lastEndAt = now, dist = dist)
+        archive.putLocal(ArchiveSession(key = key, endedAt = now, importedAt = start, ends = next.ends, shots = scored, scored = scored,
+            avg = next.avg, x = next.x, min = next.min, manual = true, bow = s.localBow, local = true))
+        set { copy(session = next, lastEnd = e, entries = emptyList(), pendingHits = null, pendingMatch = null, pendingMatchSrc = null) }
+        saveTraining()
+        refreshHistory()
+        celebrate(before)
+        toast(tr("End {n} saved: {sum} points", "n" to e.n, "sum" to sum))
+    }
+    /** Ends the app's own session; it stays in History. */
+    private fun closeLocalSession(tell: Boolean) {
+        val ses = s.session?.takeIf { it.local } ?: return
+        set { copy(session = null, lastEnd = null) }
+        saveTraining()
+        if (tell) toast(if (ses.ends > 0) tr("Session ended: {ends} {endsWord}, average {avg}.", "ends" to ses.ends, "endsWord" to (if (ses.ends == 1) tr("end") else tr("ends")), "avg" to fmt(ses.avg, 2)) else tr("Empty session, nothing saved."))
+    }
+    /** Without a sight the bow type is set in the app: it words the hints and decides the compound rule on spot faces. */
+    fun setLocalBow(bow: Int?) {
+        if (bow == null) store.remove(LOCAL_BOW_KEY) else store.put(LOCAL_BOW_KEY, bow.toString())
+        set { copy(localBow = bow) }
+        // the running session was shot with this bow
+        s.session?.takeIf { it.local }?.localKey?.let { k -> archive.update(k) { it.copy(bow = bow) }; refreshHistory() }
+    }
+    /** A session kept without a sight exists only on this phone: deleting it removes it and its ends for good. */
+    fun deleteLocalSession(r: ArchiveSession) {
+        if (!r.local) return
+        if (s.session?.localKey == r.key) closeLocalSession(false)
+        archive.removeSession(r.key)
+        refreshHistory()
+        toast(tr("Session deleted."))
+    }
     fun counterOn() = send("shots on")
     fun counterOff() = send("shots off")
     fun startSession() = send("shots start")
@@ -1532,8 +1601,8 @@ class SightController(
 
     // ---- the bow the sight is on (Bow.*): from the sight's settings when loaded, else its hello, else what the app remembers ----
     fun bow(): Int = bowKnown() ?: Bow.COMPOUND
-    /** The bow type as the sight says it, null when no sight has said (photos only, or a sight from before firmware 7.7). */
-    fun bowKnown(): Int? = if (s.photoOnly) null else s.cfgValue("bow")?.toInt() ?: s.hello?.bow ?: s.sight?.bow
+    /** The bow type as the sight says it, or without a sight as chosen in the app; null when neither is known (also a sight from before firmware 7.7). */
+    fun bowKnown(): Int? = if (s.photoOnly) s.localBow else s.cfgValue("bow")?.toInt() ?: s.hello?.bow ?: s.sight?.bow
     private fun fmtPlain(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else fmt(v, 1)
     /** Change the bow type on the sight (kept with Save, like every setting); the app remembers it per sight right away. */
     fun setBow(i: Int) { send("set bow $i"); updateSight { it.copy(bow = i) } }
@@ -1646,17 +1715,24 @@ class SightController(
         store.put(NOTIF_KEY, kotlinx.serialization.json.Json.encodeToString(NotifPrefs.serializer(), p))
         set { copy(notif = p) }
     }
-    /** Photo scoring only: the app never touches Bluetooth; Status, History and Console are hidden. */
+    /**
+     * Without a sight: the app never touches Bluetooth and keeps the sessions itself; Status and Console are hidden.
+     * The value stored for this mode is still "photo", from when the mode only scored photos.
+     */
     fun setPhotoOnly(on: Boolean) {
+        if (on == s.photoOnly) return
         store.put(MODE_KEY, if (on) "photo" else "sight")
         if (on) {
             stopAutoReconnect()
             if (s.conn != ConnState.OFF) transport.disconnect()
-            set { copy(photoOnly = true, view = if (view == View.TRAINING || view == View.SETTINGS) view else View.TRAINING) }
-        } else set { copy(photoOnly = false) }
+            // what the sight said about its session no longer applies
+            set { copy(photoOnly = true, session = null, lastEnd = null, endShots = null, view = if (view == View.STATUS || view == View.CONSOLE) View.TRAINING else view) }
+        } else {
+            closeLocalSession(false)
+            set { copy(photoOnly = false) }
+        }
+        saveTraining()
     }
-    /** Photo-only mode: the scores were looked at, clear the entry row. */
-    fun clearEntries() { set { copy(entries = emptyList(), pendingHits = null, pendingMatch = null, pendingMatchSrc = null) }; saveTraining() }
     fun setConsoleEnabled(on: Boolean) { store.put(CONSOLE_KEY, if (on) "1" else "0"); set { copy(consoleEnabled = on, view = if (!on && view == View.CONSOLE) View.STATUS else view) } }
     fun sendRaw(cmd: String) { if (s.conn != ConnState.CONNECTED) { toast(tr("Not connected."), true); return }; send(cmd) }
 }
