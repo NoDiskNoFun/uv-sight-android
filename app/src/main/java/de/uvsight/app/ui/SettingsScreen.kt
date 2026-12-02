@@ -586,7 +586,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                                 if (mi.arrows != null) tr("Arrows: found and marked for you; check and correct them.") else tr("Arrows: no model, mark them by hand."),
                                 if (mi.face != null) tr("Face: found and marked for you; check it with Face on the arrow step.") else tr("Face: no AI model; the classical face finder looks for it, or you mark it by hand."),
                             ).joinToString(" ")
-                        } ?: tr("None. The classical face finder still looks for the face; the arrows you mark by hand. Train the models with the trainer in training/ and import the ZIP it offers."), color = uv.muted, fontSize = 13.sp)
+                        } ?: tr("None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below, or import the ZIP of a training of your own."), color = uv.muted, fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                     SecondaryButton(tr("Import"), enabled = testing == null) { modelLauncher.launch(arrayOf("*/*")) }
@@ -598,6 +598,20 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = uv.gold, trackColor = uv.line)
                     }
                 }
+                // the models the project publishes: download, update, and back to the one installed before
+                val previousModel = remember(modelVersion) { modelStore.previousInfo() }
+                ModelDownloadRows(vm.updates, modelInfo, previousModel, enabled = testing == null, toast = { t, err -> vm.toast(t, err) },
+                    install = { file, m ->
+                        // the downloaded ZIP goes the way of an imported one: checked, installed, then timed on this phone
+                        val res = withContext(Dispatchers.IO) { runCatching { try { modelStore.import(file, m.file, m.sha256) } finally { file.delete() } } }
+                        res.onSuccess { vm.toast(tr("Model installed: {name}", "name" to it.name)); modelVersion++ }.onFailure { vm.toast(it.message ?: tr("Import failed"), true) }
+                        if (res.isSuccess) {
+                            val timed = measure()
+                            modelVersion++
+                            if (timed != null) vm.toast(runLine(timed) ?: tr("Could not run the models."))
+                        }
+                    },
+                    usePrevious = { scope.launch { withContext(Dispatchers.IO) { modelStore.restorePrevious() }; modelVersion++; vm.toast(tr("The previous model is in use again.")) } })
                 modelInfo?.eval?.let { ev ->
                     // what the trainer measured on its validation photos, the same numbers as in its results table
                     val pct = { v: Double? -> v?.let { "${(it * 100).roundToInt()} %" } ?: "–" }

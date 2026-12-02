@@ -35,7 +35,8 @@ data class AppRelease(val build: Int, val versionName: String = "", val file: St
 data class FirmwareRelease(val firmware: String, val proto: Int = 0, val file: String = "anchored.uf2", val sha256: String = "", val commit: String = "", val built: String = "")
 
 /** The last check: when, what it found, or why it failed. */
-data class UpdateStatus(val checkedAt: Long = 0, val app: AppRelease? = null, val firmware: FirmwareRelease? = null, val error: String? = null)
+data class UpdateStatus(val checkedAt: Long = 0, val app: AppRelease? = null, val firmware: FirmwareRelease? = null, val error: String? = null,
+                        val models: de.uvsight.core.ModelCatalog? = null)   // the detection models offered for download, null when none are published (or not checked yet)
 
 /** One download in progress: what, and how far (bytes of total; total -1 while unknown). */
 data class Downloading(val what: String, val done: Long, val total: Long)
@@ -76,6 +77,7 @@ class UpdateManager(private val context: Context, private val controller: SightC
 
     private val _status = MutableStateFlow(UpdateStatus(checkedAt = store.get(LAST_KEY)?.toLongOrNull() ?: 0))
     val status: StateFlow<UpdateStatus> = _status
+    private val models = ModelStore(context)
     private val _busy = MutableStateFlow<Downloading?>(null)
     val busy: StateFlow<Downloading?> = _busy
     val auto: Boolean get() = store.get(AUTO_KEY) != "off"
@@ -101,8 +103,10 @@ class UpdateManager(private val context: Context, private val controller: SightC
             runCatching {
                 val app = json.decodeFromString(AppRelease.serializer(), fetchText(APP_RELEASE + "version.json"))
                 val fw = runCatching { json.decodeFromString(FirmwareRelease.serializer(), fetchText(FW_RELEASE + "version.json")) }.getOrNull()
-                UpdateStatus(System.currentTimeMillis(), app, fw)
-            }.getOrElse { e -> UpdateStatus(System.currentTimeMillis(), _status.value.app, _status.value.firmware, explain(e)) }
+                // the list of detection models lives in a repository of its own; none published yet is no error
+                val models = runCatching { de.uvsight.core.ModelCatalog.parse(fetchText(de.uvsight.core.ModelCatalog.URL)) }.getOrNull()
+                UpdateStatus(System.currentTimeMillis(), app, fw, models = models)
+            }.getOrElse { e -> UpdateStatus(System.currentTimeMillis(), _status.value.app, _status.value.firmware, explain(e), _status.value.models) }
         }
         if (result.error == null) store.put(LAST_KEY, result.checkedAt.toString())
         _status.value = result
@@ -114,14 +118,20 @@ class UpdateManager(private val context: Context, private val controller: SightC
     /** The firmware update for the connected sight, or null (no sight, or it is up to date). */
     val firmwareUpdate: FirmwareRelease? get() = _status.value.firmware?.takeIf { newerVersion(it.firmware, controller.state.value.hello?.fw) }
 
+    /** A newer detection model of the category that is installed, or null (up to date, nothing installed from the list). */
+    val modelUpdate: de.uvsight.core.CatalogModel? get() = models.info()?.let { mi -> _status.value.models?.updateFor(mi.category, mi.trained) }
+    /** True on a connection that counts the data (mobile data, a metered Wi-Fi): a large download asks first. */
+    fun metered(): Boolean = runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false)
+
     private fun announce(st: UpdateStatus, quiet: Boolean) {
-        val app = appUpdate; val fw = firmwareUpdate
-        if (app == null && fw == null) return
-        val key = "${app?.build ?: 0}/${fw?.firmware ?: ""}"
+        val app = appUpdate; val fw = firmwareUpdate; val model = modelUpdate
+        if (app == null && fw == null && model == null) return
+        val key = "${app?.build ?: 0}/${fw?.firmware ?: ""}" + (model?.let { "/${it.category}-${it.trainedMs}" } ?: "")
         if (!quiet || store.get(NOTIFIED_KEY) == key) return
         store.put(NOTIFIED_KEY, key)
         val text = listOfNotNull(app?.let { tr("Nocked {version} is ready to install.", "version" to it.versionName.ifEmpty { "build ${it.build}" }) },
-            fw?.let { tr("Firmware {version} is ready for the sight.", "version" to it.firmware) }).joinToString(" ")
+            fw?.let { tr("Firmware {version} is ready for the sight.", "version" to it.firmware) },
+            model?.let { tr("A newer detection model is ready to download.") }).joinToString(" ")
         val open = Intent(context, MainActivity::class.java).apply { putExtra("view", "settings"); flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
         val pi = PendingIntent.getActivity(context, ID_UPDATE, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notif).setContentTitle(tr("Update available")).setContentText(text)
@@ -180,6 +190,9 @@ class UpdateManager(private val context: Context, private val controller: SightC
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
         return true
     }
+
+    /** Download a detection model's ZIP, checked against the checksum the list names. */
+    suspend fun downloadModel(m: de.uvsight.core.CatalogModel): File = download(tr("model"), m.url, "model-download.zip", m.sha256)
 
     /** Download the newest firmware file, checked. */
     suspend fun downloadFirmware(rel: FirmwareRelease): File = download(tr("firmware"), FW_RELEASE + rel.file, "anchored.uf2", rel.sha256)

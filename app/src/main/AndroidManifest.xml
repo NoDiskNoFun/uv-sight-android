@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Updates: reads the release files on GitHub and hands the new APK to Android's installer -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- to ask before a large model download on mobile data -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Lists the installed camera apps for the "Camera app" setting: from Android 11 on, the plain capture

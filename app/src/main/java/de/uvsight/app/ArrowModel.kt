@@ -56,6 +56,8 @@ data class ModelInfo(
     val name: String, val inputSize: Int, val inputType: String, val outputShape: List<Int>, val imported: Long,
     val face: ModelPart? = null, val eval: ModelEval? = null, val trained: Long? = null, val arrowsPresent: Boolean = true,
     val arrowsRun: RunInfo? = null, val faceRun: RunInfo? = null,
+    val category: String? = null,     // "fast" / "medium" / "strong" when the trainer made it for a release; the app looks for updates of that category
+    val sha256: String? = null,       // checksum of the ZIP it was downloaded as, null when imported from a file
 ) {
     val arrows: ModelPart? get() = if (arrowsPresent) ModelPart(name, inputSize, inputType, outputShape, 1) else null
     /** True once both installed models have been measured. */
@@ -75,6 +77,8 @@ class ModelStore(context: Context) {
     /** The arrow model, as earlier versions named it. */
     val modelFile get() = arrowsFile
     private val infoFile = File(dir, "model.json")
+    /** The set that was installed before the last ZIP came in: kept so a new model can be undone. */
+    private val prevDir = File(dir, "previous")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val hasArrows get() = arrowsFile.exists()
@@ -89,7 +93,7 @@ class ModelStore(context: Context) {
      * medium model is 80 MB, more than the app's heap allows twice over).
      * Throws with a plain message when nothing usable is in the file.
      */
-    fun import(src: File, name: String): ModelInfo {
+    fun import(src: File, name: String, sha256: String? = null): ModelInfo {
         val head = ByteArray(4); src.inputStream().use { it.read(head) }
         val isZip = head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
         val parts = HashMap<Int, Pair<File, ModelPart>>()        // keypoints -> the model file waiting in dir and what the probe read
@@ -118,7 +122,8 @@ class ModelStore(context: Context) {
             val unknown = parts.keys.filter { it != 1 && it != 5 }
             if (unknown.isNotEmpty()) throw IllegalArgumentException("Not a usable model: ${unknown.first()} keypoints per object (1 = arrows, 5 = face)")
             val old = info()
-            if (isZip) { arrowsFile.delete(); faceFile.delete() }
+            // a ZIP replaces the whole set: the installed one moves aside instead of being deleted
+            if (isZip) { keepPrevious(); arrowsFile.delete(); faceFile.delete() }
             parts[1]?.let { arrowsFile.delete(); it.first.renameTo(arrowsFile) }
             parts[5]?.let { faceFile.delete(); it.first.renameTo(faceFile) }
             val arrows = if (hasArrows) (parts[1]?.second ?: old?.arrows) else null
@@ -129,6 +134,7 @@ class ModelStore(context: Context) {
                 name = setName, inputSize = arrows?.inputSize ?: face?.inputSize ?: 0, inputType = arrows?.inputType ?: "", outputShape = arrows?.outputShape ?: emptyList(),
                 imported = System.currentTimeMillis(), face = face, eval = if (isZip) eval else null,
                 trained = evalJson?.get("trained")?.jsonPrimitive?.doubleOrNull?.let { (it * 1000).toLong() }, arrowsPresent = arrows != null,
+                category = if (isZip) evalJson?.get("category")?.jsonPrimitive?.contentOrNull else null, sha256 = if (isZip) sha256 else null,
             )
             infoFile.writeText(json.encodeToString(ModelInfo.serializer(), info))
             return info
@@ -141,7 +147,29 @@ class ModelStore(context: Context) {
         catch (e: Exception) { throw IllegalArgumentException("Not a usable model ($name): ${e.message}") }
     }
 
-    fun remove() { arrowsFile.delete(); faceFile.delete(); infoFile.delete() }
+    fun remove() { arrowsFile.delete(); faceFile.delete(); infoFile.delete(); prevDir.deleteRecursively() }
+
+    val hasPrevious get() = File(prevDir, "model.json").exists()
+    /** What the set kept aside is, or null when there is none. */
+    fun previousInfo(): ModelInfo? = File(prevDir, "model.json").takeIf { it.exists() }?.let { f -> runCatching { json.decodeFromString(ModelInfo.serializer(), f.readText()) }.getOrNull() }
+
+    private val setFiles = listOf("arrows.tflite", "face.tflite", "model.json")
+    /** Moves the installed set aside, in place of an older one kept there. Costs its size in storage a second time. */
+    private fun keepPrevious() {
+        if (!(hasArrows || hasFace) || !infoFile.exists()) return
+        prevDir.deleteRecursively(); prevDir.mkdirs()
+        for (n in setFiles) File(dir, n).takeIf { it.exists() }?.renameTo(File(prevDir, n))
+    }
+    /** Swaps the installed set with the one kept aside: back to the previous model, and back again if wanted. */
+    fun restorePrevious(): ModelInfo? {
+        if (!hasPrevious) return null
+        val swap = File(dir, "swap").apply { deleteRecursively(); mkdirs() }
+        for (n in setFiles) File(dir, n).takeIf { it.exists() }?.renameTo(File(swap, n))
+        for (n in setFiles) File(prevDir, n).takeIf { it.exists() }?.renameTo(File(dir, n))
+        prevDir.deleteRecursively()
+        if (File(swap, "model.json").exists()) swap.renameTo(prevDir) else swap.deleteRecursively()
+        return info()
+    }
 
     /**
      * The test run after an import, on a blank photo, timing what the app does per photo: load the model, run it,

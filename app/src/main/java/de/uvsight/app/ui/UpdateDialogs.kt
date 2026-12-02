@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,10 +31,13 @@ import androidx.compose.ui.unit.sp
 import de.uvsight.app.FirmwareFlasher
 import de.uvsight.app.FirmwareRelease
 import de.uvsight.app.UpdateManager
+import de.uvsight.core.CatalogModel
 import de.uvsight.core.ConnState
 import de.uvsight.core.SightController
+import de.uvsight.core.fmt
 import de.uvsight.core.tr
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * The guided firmware update: one window, six numbered steps, the current one explained in full. Nothing to
@@ -169,6 +173,109 @@ fun UpdateRows(updates: UpdateManager, ctl: SightController, connected: Boolean,
     }
     fwDialog?.let { FirmwareUpdateDialog(it, updates, ctl, onClose = { fwDialog = null }) }
 }
+
+/**
+ * The detection models the project publishes on GitHub: one row per category (fast, medium, strong) with the
+ * download size, the training date and what the trainer measured, shown before anything is downloaded. Download
+ * installs a category, Update replaces the installed one by a newer one of its category, and the model that was
+ * installed before stays on the phone as a way back. Nothing is downloaded without a tap; on a connection that
+ * counts the data the app asks first.
+ */
+@Composable
+fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInfo?, previous: de.uvsight.app.ModelInfo?, enabled: Boolean,
+                      toast: (String, Boolean) -> Unit, install: suspend (java.io.File, CatalogModel) -> Unit, usePrevious: () -> Unit) {
+    val uv = LocalUv.current
+    val status by updates.status.collectAsState()
+    val busy by updates.busy.collectAsState()
+    var checking by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var working by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }      // the category being downloaded and installed
+    var ask by remember { androidx.compose.runtime.mutableStateOf<CatalogModel?>(null) }    // waiting for the yes to a download on mobile data
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val catalog = status.models
+    fun start(m: CatalogModel) {
+        working = m.category
+        scope.launch {
+            runCatching { val f = updates.downloadModel(m); install(f, m) }.onFailure { toast(it.message ?: tr("The download failed."), true) }
+            working = null
+        }
+    }
+    fun begin(m: CatalogModel) { if (updates.metered()) ask = m else start(m) }
+
+    HorizontalDivider(color = uv.line)
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Models from GitHub"), color = uv.ink)
+            Text(when {
+                checking -> tr("Looking for models…")
+                catalog == null && status.checkedAt == 0L -> tr("Not checked yet. The project publishes three models to choose from: fast, medium and strong.")
+                catalog == null || catalog.models.isEmpty() -> tr("No models are published yet.")
+                else -> tr("Fast is small and quick, strong the most exact and the slowest, medium lies between. After a download the app measures how long a photo takes on this phone.")
+            }, color = uv.muted, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        SecondaryButton(tr("Check now"), enabled = !checking && working == null) {
+            checking = true
+            scope.launch { val r = updates.check(); checking = false; if (r.error != null) toast(r.error, true) }
+        }
+    }
+    for (m in catalog?.models ?: emptyList()) {
+        val mine = installed?.category == m.category
+        val newer = mine && (m.trainedMs ?: 0L) > (installed?.trained ?: 0L) + 1000
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(categoryLabel(m.category) + (if (newer) " · " + tr("newer than yours") else if (mine) " · " + tr("installed") else ""), color = uv.ink, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal)
+                Text(modelLine(m), color = uv.muted, fontSize = 13.sp)
+                // what the installed model of this category scored, to compare (its own validation photos, so only roughly)
+                if (newer) installed?.eval?.let { e ->
+                    val yours = listOfNotNull(
+                        if (e.found != null && e.arrows != null) tr("arrows found {found} of {arrows}", "found" to e.found, "arrows" to e.arrows) else null,
+                        e.ringAccuracy?.let { tr("rings right {pct} %", "pct" to (it * 100).roundToInt()) }).joinToString(" · ")
+                    if (yours.isNotEmpty()) Text(tr("Yours: {numbers}", "numbers" to yours), color = uv.muted, fontSize = 13.sp)
+                }
+                if (working == m.category) {
+                    val b = busy
+                    Text(if (b != null) tr("Downloading… {pct} %", "pct" to pct(b)) else tr("Installing and testing…"), color = uv.ink, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    if (b != null && b.total > 0) LinearProgressIndicator(progress = { b.done.toFloat() / b.total }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = uv.gold, trackColor = uv.line)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            val free = enabled && working == null && busy == null
+            when {
+                newer -> PrimaryButton(tr("Update"), gold = true, enabled = free) { begin(m) }
+                !mine -> SecondaryButton(tr("Download"), enabled = free) { begin(m) }
+            }
+        }
+    }
+    previous?.let { p ->
+        HorizontalDivider(color = uv.line)
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Previous model"), color = uv.ink)
+                Text(listOfNotNull(p.category?.let { categoryLabel(it) }, p.name, p.trained?.let { tr("trained {date}", "date" to day(it)) }).joinToString(" · ") + ". " +
+                    tr("Kept on the phone in case the new one does worse."), color = uv.muted, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            SecondaryButton(tr("Use it again"), enabled = enabled && working == null) { usePrevious() }
+        }
+    }
+    ask?.let { m ->
+        AlertDialog(onDismissRequest = { ask = null }, title = { Text(tr("Download on mobile data?")) },
+            text = { Text(tr("The {category} model is a download of {size}, and this connection counts the data.", "category" to categoryLabel(m.category), "size" to megabytes(m.size))) },
+            confirmButton = { TextButton(onClick = { ask = null; start(m) }) { Text(tr("Download")) } },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text(tr("Cancel")) } })
+    }
+}
+
+private fun categoryLabel(c: String) = when (c) { "fast" -> tr("Fast"); "medium" -> tr("Medium"); "strong" -> tr("Strong"); else -> c }
+private fun megabytes(bytes: Long) = if (bytes >= 10 * 1_048_576L) "${bytes / 1_048_576} MB" else fmt(bytes / 1_048_576.0, 1) + " MB"
+private fun day(ms: Long): String = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(ms))
+/** "6.1 MB · trained 3 Dec 2026 · arrows found 138 of 151 · rings right 90 % · face found 26 of 26" */
+private fun modelLine(m: CatalogModel): String = listOfNotNull(
+    megabytes(m.size), m.trainedMs?.let { tr("trained {date}", "date" to day(it)) },
+    m.eval?.let { e -> if (e.found != null && e.arrows != null) tr("arrows found {found} of {arrows}", "found" to e.found, "arrows" to e.arrows) else null },
+    m.eval?.ringAccuracy?.let { tr("rings right {pct} %", "pct" to (it * 100).roundToInt()) },
+    m.eval?.let { e -> if (e.faceFound != null && (e.facePhotos ?: 0) > 0) tr("face found {found} of {photos}", "found" to e.faceFound, "photos" to e.facePhotos) else null },
+).joinToString(" · ")
 
 private fun pct(b: de.uvsight.app.Downloading?): Int = if (b == null || b.total <= 0) 0 else (b.done * 100 / b.total).toInt()
 
