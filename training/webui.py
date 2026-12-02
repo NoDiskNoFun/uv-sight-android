@@ -710,6 +710,53 @@ def pick_tflite(folder, int8):
     raise RuntimeError(f"no .tflite in {folder}")
 
 
+def skip_unused_quantisations():
+    """Makes TensorFlow refuse the TFLite variants onnx2tf builds but the app never uses.
+
+    For int8, onnx2tf converts the model seven times: float32, float16, dynamic range, int8 with float input and
+    output (the one pick_tflite takes), full int8, and two with int16 activations. Every calibrated one runs the
+    calibration photos through the model on the CPU, five minutes for a nano model on an ARM machine, and the
+    int16 ones take far longer still: the export looked as if it hung. onnx2tf builds each variant in a block
+    that catches RuntimeError and goes on, so a conversion refused with one is merely skipped. Called in the
+    stage process right before the export. Returns False if TensorFlow's converter classes could not be wrapped
+    (then every variant is built, slowly, as before)."""
+    try:
+        import tensorflow as tf
+        from tensorflow.lite.python import lite
+    except Exception:
+        return False
+    int16_ops = tf.lite.OpsSet.EXPERIMENTAL_TFLITE_BUILTINS_ACTIVATIONS_INT16_WEIGHTS_INT8
+
+    def unused(conv):
+        ops = set(getattr(getattr(conv, "target_spec", None), "supported_ops", None) or ())
+        if int16_ops in ops:
+            return "int16 activations"
+        calibrated = getattr(conv, "representative_dataset", None) is not None
+        if calibrated and getattr(conv, "inference_input_type", tf.float32) not in (tf.float32, None):
+            return "integer input and output"
+        return None
+
+    def wrap(orig):
+        def convert(self, *a, **k):
+            why = unused(self)
+            if why:
+                raise RuntimeError(f"not built: the Nocked app uses the int8 model with float input and output, not the one with {why}")
+            return orig(self, *a, **k)
+        convert._nocked = True
+        return convert
+
+    guarded = 0
+    for name in dir(lite):
+        cls = getattr(lite, name, None)
+        conv = cls.__dict__.get("convert") if isinstance(cls, type) else None
+        if conv is None or not callable(conv):
+            continue
+        if not getattr(conv, "_nocked", False):
+            setattr(cls, "convert", wrap(conv))
+        guarded += 1
+    return guarded > 0
+
+
 def export_model(say, trained, imgsz, ds, dest, precision="int8"):
     """TFLite of a trained model. int8 is calibrated on all photos of the run (not only the few validation ones) and
     is the smallest and fastest; float32 keeps the keypoints a little more exact at a larger model (the phone's GPU
@@ -726,6 +773,9 @@ def export_model(say, trained, imgsz, ds, dest, precision="int8"):
         say("TFLite through TensorFlow (onnx2tf)" + (": LiteRT has no Linux ARM64 build" if ARM64 else ""))
         # on the CPU: the GPU would ask for onnxruntime-gpu, which has no ARM64 wheel on PyPI
         q = ({"quantize": 8} if ultralytics_version() >= (8, 4) else {"int8": True}) if int8 else {}
+        if int8:
+            say("the int8 model only (the other TFLite variants are skipped)" if skip_unused_quantisations()
+                else "could not skip the unused TFLite variants: the export builds all seven and takes long")
         out = trained.export(format="saved_model", device="cpu", **q, **kw)
     else:
         try:
