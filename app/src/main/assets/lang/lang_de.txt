@@ -251,6 +251,7 @@ Next = Weiter
 Next spot = Nächster Spot
 {marks} marked = {marks} markiert
 Without the face marking, pick the ring of each arrow below. = Ohne Auflagenmarkierung wählst du unten den Ring jedes Pfeils.
+Compound rule: only the small inner ring scores 10 (shown as X), the rest of the 10 zone scores 9. = Compound-Regel: Nur der kleine innere Kreis zählt 10 (als X angezeigt), der Rest der 10er-Zone zählt 9.
 Looking for arrows… = Suche Pfeile…
 Shot matching accuracy  = Genauigkeit der Schusszuordnung
   ·  tap an arrow to set its shot = ·  Pfeil antippen, um den Schuss zu setzen

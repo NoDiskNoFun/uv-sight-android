@@ -254,6 +254,7 @@ Next = Next
 Next spot = Next spot
 {marks} marked = {marks} marked
 Without the face marking, pick the ring of each arrow below. = Without the face marking, pick the ring of each arrow below.
+Compound rule: only the small inner ring scores 10 (shown as X), the rest of the 10 zone scores 9. = Compound rule: only the small inner ring scores 10 (shown as X), the rest of the 10 zone scores 9.
 Looking for arrows… = Looking for arrows…
 Shot matching accuracy  = Shot matching accuracy 
   ·  tap an arrow to set its shot =   ·  tap an arrow to set its shot

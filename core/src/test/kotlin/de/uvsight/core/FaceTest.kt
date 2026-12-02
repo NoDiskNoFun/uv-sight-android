@@ -101,4 +101,19 @@ class CocoTest {
         assertEquals(120.0, FaceType.WA40.blueEdgeMm, 1e-9)
         assertEquals(5, Scoring.ring(Pt(110.0 / 120.0, 0.0), FaceType.WA40, 0.0))
     }
+
+    /** Compound on a spot: only the small inner ring scores 10 (X), the rest of the 10 zone scores 9; everything else is unchanged. */
+    @Test fun compoundInnerTen() {
+        val f = FaceType.SPOT40
+        fun at(mm: Double, inner: Boolean) = Scoring.ring(Pt(mm / f.blueEdgeMm, 0.0), f, 0.0, inner)
+        assertEquals(Scoring.X, at(5.0, true)); assertEquals(10, Scoring.points(at(5.0, true)))
+        assertEquals(9, at(15.0, true)); assertEquals(10, at(15.0, false))
+        assertEquals(9, at(30.0, true)); assertEquals(8, at(50.0, true)); assertEquals(6, at(90.0, true)); assertEquals(Scoring.MISS, at(105.0, true))
+        // the line-cutter rule holds for the inner ring too: a 6 mm shaft 12 mm out touches it (edge at 9 mm, ring radius 10 mm)
+        assertEquals(Scoring.X, Scoring.ring(Pt(12.0 / f.blueEdgeMm, 0.0), f, 6.0, true))
+        assertEquals(9, Scoring.ring(Pt(14.0 / f.blueEdgeMm, 0.0), f, 6.0, true))
+        // when it applies: a spot face and a compound; not on a full face, not for other bows, not without a known bow
+        assertTrue(Scoring.innerTenRule(FaceType.SPOT40, Bow.COMPOUND))
+        assertTrue(!Scoring.innerTenRule(FaceType.WA40, Bow.COMPOUND) && !Scoring.innerTenRule(FaceType.SPOT40, Bow.RECURVE) && !Scoring.innerTenRule(FaceType.SPOT40, null))
+    }
 }

@@ -1529,7 +1529,9 @@ class SightController(
     fun saveSettings() = send("save")
 
     // ---- the bow the sight is on (Bow.*): from the sight's settings when loaded, else its hello, else what the app remembers ----
-    fun bow(): Int = s.cfgValue("bow")?.toInt() ?: s.hello?.bow ?: s.sight?.bow ?: Bow.COMPOUND
+    fun bow(): Int = bowKnown() ?: Bow.COMPOUND
+    /** The bow type as the sight says it, null when no sight has said (photos only, or a sight from before firmware 7.7). */
+    fun bowKnown(): Int? = if (s.photoOnly) null else s.cfgValue("bow")?.toInt() ?: s.hello?.bow ?: s.sight?.bow
     private fun fmtPlain(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else fmt(v, 1)
     /** Change the bow type on the sight (kept with Save, like every setting); the app remembers it per sight right away. */
     fun setBow(i: Int) { send("set bow $i"); updateSight { it.copy(bow = i) } }

@@ -39,6 +39,11 @@ class FaceGeomTest(unittest.TestCase):
         self.assertAlmostEqual(facegeom.mm_from_center((1.0, 0.0), 400, 6)[0], 100.0)
         self.assertAlmostEqual(facegeom.mm_from_center((1.0, 0.0), 400)[0], 120.0)
 
+    def test_compound_inner_ten(self):
+        at = lambda mm, inner: facegeom.ring((mm / 100.0, 0.0), 400, 6, 0.0, inner)
+        self.assertEqual(at(5, True), facegeom.X); self.assertEqual(at(15, True), 9); self.assertEqual(at(15, False), 10)
+        self.assertEqual(at(30, True), 9); self.assertEqual(at(90, True), 6)
+
     def test_face_keypoints(self):
         r = 120.0
         center = project(self.H, (0.0, 0.0))

@@ -198,16 +198,23 @@ object Scoring {
     const val MISS = 0
     const val DEFAULT_ARROW_MM = 6.0
 
-    /** Ring for a hit at unit-face coordinates u (blue edge radius = 1), with the line-cutter rule. */
-    fun ring(u: Pt, face: FaceType, arrowMm: Double = DEFAULT_ARROW_MM): Int {
+    /**
+     * Ring for a hit at unit-face coordinates u (blue edge radius = 1), with the line-cutter rule.
+     * innerTen: the compound rule of indoor shooting: only the small inner ring scores 10 (returned as X, which
+     * counts 10), the rest of the 10 zone scores 9.
+     */
+    fun ring(u: Pt, face: FaceType, arrowMm: Double = DEFAULT_ARROW_MM, innerTen: Boolean = false): Int {
         val rMm = hypot(u.x, u.y) * face.blueEdgeMm
         val edge = max(0.0, rMm - arrowMm / 2)          // the shaft's near edge decides
         val rw = edge / face.ringMm
         if (rw >= 10) return MISS
         val n = 10 - floor(rw).toInt()
         if (n < face.minRing) return MISS
+        if (n == 10 && rw > 0.5 && innerTen) return 9
         return if (n == 10 && rw <= 0.5) X else n
     }
+    /** The compound rule applies on spot faces when the bow is a compound (bow: Bow.* or null when no sight says). */
+    fun innerTenRule(face: FaceType, bow: Int?) = face.spots > 1 && bow == Bow.COMPOUND
     fun label(ring: Int) = when (ring) { X -> "X"; MISS -> "M"; else -> ring.toString() }
     fun points(ring: Int) = if (ring == X) 10 else ring
     /** Entry as the keypad produces it ("X", "10" ... "1", "M"). */
@@ -274,6 +281,7 @@ data class PhotoRecord(
     val trainArrows: Boolean? = null,        // the arrows were marked by hand: use this photo to train the arrow detector
     val trainFace: Boolean? = null,          // the face was marked by hand (or taken over): use this photo to train the face finder
     val spots: List<FaceMarkRec>? = null,    // a spot face: every marked spot, top to bottom (the first one is also in center/edge/conic)
+    val innerTen: Boolean? = null,           // the rings were worked out with the compound rule (only the inner ring scores 10)
 ) {
     /** All marked faces of the photo: the spots, or the single face. */
     val faces: List<FaceMarkRec> get() = spots ?: center?.let { listOf(FaceMarkRec(it, edge, conic)) } ?: emptyList()

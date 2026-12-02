@@ -78,7 +78,7 @@ The project publishes every new build of the app and of the sight's firmware on 
 
 ## Scoring from photos and the arrow detector
 
-**Score from photo** on the Training tab photographs the face. You mark the centre of the face and four points on the edge of the blue ring (on a 40 cm spot face each of the three spots in turn, top to bottom, with **Next spot** between them), then the arrows where they enter the face; the app reads the rings, on a spot face from the spot the arrow sits in. Once enough photos have been collected (*Settings → Photo scoring → Collect training data*), a model can be trained on a computer that finds the face and the arrows on its own; the app then proposes the marks, and you only check them. That part is described on the project page under "Detection models".
+**Score from photo** on the Training tab photographs the face. You mark the centre of the face and four points on the edge of the blue ring (on a 40 cm spot face each of the three spots in turn, top to bottom, with **Next spot** between them), then the arrows where they enter the face; the app reads the rings, on a spot face from the spot the arrow sits in. A spot shows the rings 10 to 6; outside the blue is a miss. With a compound (the bow type set on the sight) the indoor rule applies on spots: only the small inner ring scores 10, the rest of the 10 zone scores 9. Once enough photos have been collected (*Settings → Photo scoring → Collect training data*), a model can be trained on a computer that finds the face and the arrows on its own; the app then proposes the marks, and you only check them. That part is described on the project page under "Detection models".
 
 ## If something does not work
 

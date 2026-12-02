@@ -49,7 +49,7 @@ Ohne Foto kennt die App nur die Ringzahlen, nicht die Trefferlage.
 
 | Kürzel | Messwert | Was das ist | Einheit |
 |---|---|---|---|
-| **M10** | Wertung | Ringzahl je Pfeil (X, 10 bis 1, M für Fehlschuss), getippt oder aus dem Foto. | Ringe |
+| **M10** | Wertung | Ringzahl je Pfeil (X, 10 bis 1, M für Fehlschuss), getippt oder aus dem Foto. Auf Spots gilt mit Compound die Hallenregel: Nur der kleine innere Kreis zählt 10, der Rest der 10er-Zone 9. | Ringe |
 | **M11** | Trefferlage | Die Lage jedes Pfeils auf der Auflage, aus dem Foto. Daraus rechnet die App: die **Gruppenmitte** (wie weit links/rechts und hoch/tief vom Zentrum), die **Gruppengröße** (mittlerer Abstand der Pfeile von der Gruppenmitte) und die **Streuung** getrennt nach hoch/tief und seitlich. | cm |
 | **M12** | Zuordnung Pfeil zu Schuss | Welcher Pfeil auf dem Foto welcher Schuss war. Genutzt werden nur Zuordnungen, die sicher sind oder von Hand gesetzt wurden. | Reihenfolge |
 | **M13** | Entfernung und Klickwert | Die Schussentfernung der Passe und, falls eingetragen, wie weit ein Klick am Visier die Gruppe auf 18 m verschiebt. | m, mm |

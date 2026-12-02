@@ -151,7 +151,9 @@ def edge_rings(min_ring=1):
     return 5 if min_ring >= 6 else 6
 
 
-def ring(u, diameter_mm, min_ring=1, arrow_mm=6.0):
+def ring(u, diameter_mm, min_ring=1, arrow_mm=6.0, inner_ten=False):
+    """Ring of a hit at unit-face coordinates u, with the line-cutter rule. inner_ten: the compound rule of indoor
+    shooting (records carry "innerTen"): only the small inner ring scores 10 (X), the rest of the 10 zone scores 9."""
     ring_mm = diameter_mm / 20.0
     r_mm = math.hypot(u[0], u[1]) * edge_rings(min_ring) * ring_mm
     edge = max(0.0, r_mm - arrow_mm / 2)
@@ -161,6 +163,8 @@ def ring(u, diameter_mm, min_ring=1, arrow_mm=6.0):
     n = 10 - int(math.floor(rw))
     if n < min_ring:
         return MISS
+    if n == 10 and rw > 0.5 and inner_ten:
+        return 9
     return X if (n == 10 and rw <= 0.5) else n
 
 

@@ -204,7 +204,7 @@ def evaluate(val_recs, predict, predict_face=None, truth="hand"):
                     if facegeom.nearest_geometry(g_users, (a["px"], a["py"])) is not gu:
                         continue
                     face_ring_n += 1
-                    if facegeom.ring(hit[2].to_face((a["px"], a["py"])), dia, min_ring, rec.get("arrowMm", 6.0)) == a["ring"]:
+                    if facegeom.ring(hit[2].to_face((a["px"], a["py"])), dia, min_ring, rec.get("arrowMm", 6.0), bool(rec.get("innerTen"))) == a["ring"]:
                         face_ring_ok += 1
         marks = [(a["px"], a["py"], a) for a in rec["arrows"]] if arrows_hand else []
         total += len(marks)
@@ -230,7 +230,7 @@ def evaluate(val_recs, predict, predict_face=None, truth="hand"):
                 m1 = facegeom.mm_from_center(um, dia, min_ring); m2 = facegeom.mm_from_center(up, dia, min_ring)
                 mm_err.append(math.hypot(m1[0] - m2[0], m1[1] - m2[1]))
                 ring_n += 1
-                if facegeom.ring(up, dia, min_ring, rec.get("arrowMm", 6.0)) == a["ring"]:
+                if facegeom.ring(up, dia, min_ring, rec.get("arrowMm", 6.0), bool(rec.get("innerTen"))) == a["ring"]:
                     ring_ok += 1
         per_image.append({"id": rec["id"], "export": rec.get("_export"), "marks": len(marks), "found": len(used), "false": len(preds) - len(used), "face": face_hit})
     per_export = {}

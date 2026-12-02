@@ -159,6 +159,9 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
         gs.withIndex().mapNotNull { (i, g) -> g?.let { i to it } }.minByOrNull { (_, g) -> g.toFace(Pt(p.x.toDouble(), p.y.toDouble())).let { hypot(it.x, it.y) } }
     val currentFace = rememberUpdatedState(faceType)
     val currentArrowMm = rememberUpdatedState(prefs.arrowMm)
+    // Compound on a spot face: only the small inner ring scores 10, the rest of the 10 zone scores 9
+    val innerTen = Scoring.innerTenRule(faceType, remember(state.sight?.id, state.hello?.bow, state.cfg) { ctl.bowKnown() })
+    val currentInnerTen = rememberUpdatedState(innerTen)
     val textMeasurer = rememberTextMeasurer()
 
     LaunchedEffect(file) {
@@ -228,7 +231,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
 
     fun toImage(p: Offset) = Offset((p.x - offset.x) / scale, (p.y - offset.y) / scale)
     fun toScreen(p: Offset) = Offset(p.x * scale + offset.x, p.y * scale + offset.y)
-    fun ringAt(p: Offset): Int = faceOf(p, currentGeometries.value)?.let { (_, g) -> Scoring.ring(g.toFace(Pt(p.x.toDouble(), p.y.toDouble())), currentFace.value, currentArrowMm.value) } ?: -1
+    fun ringAt(p: Offset): Int = faceOf(p, currentGeometries.value)?.let { (_, g) -> Scoring.ring(g.toFace(Pt(p.x.toDouble(), p.y.toDouble())), currentFace.value, currentArrowMm.value, currentInnerTen.value) } ?: -1
     // With a model installed, the arrows are looked for as soon as the photo is decoded; the
     // proposals appear when the arrow step is reached (the rings need the face marking).
     LaunchedEffect(bitmap) {
@@ -258,7 +261,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
             (expected?.let { if (it != proposed.size) " " + tr("The sight counted {n}.", "n" to it) else "" } ?: ""))
     }
     // Marks placed before the face was (re)marked get their ring from the current geometry
-    LaunchedEffect(geometries) {
+    LaunchedEffect(geometries, innerTen) {
         if (geometries.all { it == null } || marks.isEmpty()) return@LaunchedEffect
         marks = marks.map { m -> val r = ringAt(m.pos); if (m.ring < 0 || m.ring == m.ringAuto) m.copy(ringAuto = r, ring = r) else m.copy(ringAuto = r) }
     }
@@ -456,6 +459,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                     (gc?.let { " · group centre ${fmt(kotlin.math.abs(it.x) / 10, 1)} cm ${if (it.x < 0) "left" else "right"}, ${fmt(kotlin.math.abs(it.y) / 10, 1)} cm ${if (it.y < 0) "low" else "high"}" } ?: ""),
                     color = uv.muted, fontSize = 14.sp)
                 if (skipFace) Text(tr("Without the face marking, pick the ring of each arrow below."), color = uv.muted, fontSize = 13.sp)
+                if (innerTen && !skipFace) Text(tr("Compound rule: only the small inner ring scores 10 (shown as X), the rest of the 10 zone scores 9."), color = uv.muted, fontSize = 12.sp)
                 if (hasArrowModel && detections == null) Text(tr("Looking for arrows…"), color = uv.muted, fontSize = 12.sp)
                 if (endShots != null && shotAssign != null) {
                     val acc = ctl.matchAccuracy(state.setups?.active)
@@ -523,6 +527,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                                 faceModel = if (first != null && faceFromModel) modelInfo?.face?.name ?: modelInfo?.name else null,
                                 trainArrows = marks.isNotEmpty() && (marks.none { it.source == "model" } || arrowsEdited),
                                 trainFace = first != null && (!faceFromModel || faceEdited),
+                                innerTen = if (innerTen) true else null,
                             )
                             runCatching { TrainingStore(context).save(rec, file) }.onFailure { vm.toast(tr("Could not keep the photo: {message}", "message" to it.message), true) }
                         }
