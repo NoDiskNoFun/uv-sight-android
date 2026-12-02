@@ -80,11 +80,16 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
     if (idle) { EmptyBox(tr("No session running. The first shot starts one automatically.")) { SecondaryButton(tr("Start session now")) { ctl.startSession() } }; return }
     if (!run) { EmptyBox(tr("Connect to the sight on the Status tab first.")); return }
     }
+    // without a sight nothing starts a session by itself: the archer does, and its time counts from there
+    if (local && !known) {
+        EmptyBox(tr("No session running. Start one, then tap the scores of each end or score it from a photo. It runs until you end it. What only a sight measures (shot count, aiming angle, cant, hold) is left out.")) { PrimaryButton(tr("Start session")) { ctl.startSession() } }
+        return
+    }
 
     val dash = "–"
     UvCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Text(if (known) tr("End {end}", "end" to ses!!.end) else if (local) tr("End {end}", "end" to 1) else tr("Scoring"), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = uv.ink)
+            Text(if (known) tr("End {end}", "end" to ses!!.end) else tr("Scoring"), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = uv.ink)
             if (!local) Row(verticalAlignment = Alignment.Bottom) {
                 Text(if (known) ses!!.endShots.toString() else dash, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = uv.ink)
                 Spacer(Modifier.width(4.dp))
@@ -111,7 +116,6 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             for (h in sessionHints) Text("• $h", color = uv.ink, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
         if (!connected && !local) { Spacer(Modifier.height(10.dp)); Text(tr("Not connected. Keep scoring: the app reconnects when you tap Save."), color = uv.muted, fontSize = 14.sp) }
-        if (local && !known) { Spacer(Modifier.height(10.dp)); Text(tr("Without a sight: tap the scores of an end or score it from a photo, then Save end. The first end starts a session; History, the hints from where the arrows sit, and the play mode work from there. What only a sight measures (shot count, aiming angle, cant, hold) is left out."), color = uv.muted, fontSize = 14.sp) }
     }
     if (state.game.enabled) { Spacer(Modifier.height(12.dp)); PlayCard(state, ctl) }
 
@@ -191,7 +195,7 @@ fun TrainingScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             dismissButton = { TextButton(onClick = { askSkip = false }) { Text(tr("Cancel")) } })
     }
     if (askStop) {
-        var text = if (local) tr("The session is closed and stays in History. The next end you save starts a new one.") else "The session is saved to the sight's log."
+        var text = if (local) tr("The session is closed and stays in History.") else "The session is saved to the sight's log."
         if (state.entries.isNotEmpty()) text += if (local) " " + tr("Scores you haven't saved yet are lost.") else " Scores you haven't saved yet are lost."
         if (!local && (ses?.endShots ?: 0) > 1) text += " The ${ses!!.endShots} shots of the open end are stored as invalid."
         AlertDialog(onDismissRequest = { askStop = false }, title = { Text(tr("End session?")) }, text = { Text(text) },

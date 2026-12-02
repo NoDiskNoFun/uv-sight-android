@@ -624,7 +624,11 @@ class WithoutSightTest {
                     ctl.setLocalBow(Bow.RECURVE)
                     assertEquals(Bow.RECURVE, ctl.bowKnown())
                     ctl.setDist(18)
-                    // the first end opens a session; nothing goes to a sight
+                    // the archer starts the session; its time counts from here, and nothing goes to a sight
+                    assertEquals(null, ctl.state.value.session)
+                    ctl.startSession()
+                    assertTrue(ctl.state.value.session!!.let { it.active && it.local && it.end == 1 }); assertTrue(ctl.state.value.sessions.isEmpty(), "an empty session is not in the history")
+                    clock.t += 5 * 60_000L
                     for (v in listOf("X", "10", "9")) ctl.pushEntry(v)
                     ctl.sendEnd()
                     val st = ctl.state.value
@@ -637,6 +641,7 @@ class WithoutSightTest {
                     // it is in the history at once, as a session of the app, with the bow and the end's details
                     val r = st.sessions.single()
                     assertEquals(key, r.key); assertTrue(r.local && !r.hasSightKey); assertEquals(1, r.ends); assertEquals(3, r.scored); assertEquals(Bow.RECURVE, r.bow)
+                    assertEquals(5, r.min); assertEquals(1_800_000_000_000L, r.startedAt)
                     val e = st.ends[key]!!.single()
                     assertEquals(listOf("X", "10", "9"), e.scores); assertEquals(18, e.dist); assertEquals(29, e.sum)
                     // a second end, ten minutes later, from a photo: the positions are kept with it
@@ -645,7 +650,7 @@ class WithoutSightTest {
                     ctl.sendEnd()
                     val s2 = ctl.state.value
                     assertEquals(2, s2.session!!.ends); assertEquals(6, s2.session!!.scored); assertEquals(46, s2.session!!.sum)
-                    assertEquals(10, s2.sessions.single().min); assertEquals(46.0 / 6, s2.sessions.single().avg, 1e-9)
+                    assertEquals(15, s2.sessions.single().min); assertEquals(46.0 / 6, s2.sessions.single().avg, 1e-9)
                     assertEquals(3, s2.ends[key]!![1].hits!!.size); assertEquals(listOf("9", "8", "M"), s2.ends[key]!![1].scores)
                     assertTrue(transport.sent.isEmpty(), "nothing is sent without a sight: ${transport.sent}")
                 }
@@ -657,20 +662,27 @@ class WithoutSightTest {
                     again.endSession()
                     assertEquals(null, again.state.value.session); assertEquals(1, again.state.value.sessions.size)
                     assertTrue(toasts.last().contains("2"), toasts.last())
-                    // the next end opens a new session
+                    // a session started and ended without an end leaves nothing behind
+                    again.startSession(); again.endSession()
+                    assertEquals(null, again.state.value.session); assertEquals(1, again.state.value.sessions.size)
+                    // the next session
                     clock.t += 60_000L
+                    again.startSession()
                     again.pushEntry("7"); again.sendEnd()
                     assertEquals(2, again.state.value.sessions.size); assertEquals(1, again.state.value.session!!.ends)
-                    // an end after a long pause does not continue the old session
-                    clock.t += SightController.LOCAL_PAUSE_MS + 60_000L
+                    // no pause closes it: a day later the next end still belongs to it
+                    clock.t += 24 * 3600_000L
                     again.pushEntry("8"); again.sendEnd()
-                    assertEquals(3, again.state.value.sessions.size); assertEquals(1, again.state.value.session!!.ends); assertEquals(8, again.state.value.session!!.sum)
+                    assertEquals(2, again.state.value.sessions.size); assertEquals(2, again.state.value.session!!.ends); assertEquals(15, again.state.value.session!!.sum)
+                    again.endSession()
+                    again.startSession(); again.pushEntry("8"); again.sendEnd()
+                    assertEquals(3, again.state.value.sessions.size); assertEquals(1, again.state.value.session!!.ends)
                     // deleting the running session closes it and removes its ends
                     val running = again.state.value.sessions.first { it.key == again.state.value.currentSessionKey }
                     again.deleteLocalSession(running)
                     assertEquals(null, again.state.value.session); assertEquals(2, again.state.value.sessions.size); assertEquals(null, again.state.value.ends[running.key])
                     // back to the mode with a sight: no session of the app stays open, the history keeps what was scored
-                    again.pushEntry("9"); again.sendEnd()
+                    again.startSession(); again.pushEntry("9"); again.sendEnd()
                     assertTrue(again.state.value.session!!.local)
                     again.setPhotoOnly(false)
                     assertEquals(null, again.state.value.session); assertEquals(3, again.state.value.sessions.size)

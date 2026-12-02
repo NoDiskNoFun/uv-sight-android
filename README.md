@@ -102,7 +102,7 @@ Under *Settings → App and firmware → Use the app*, *Without sight* runs the 
 
 | | Without a sight |
 |---|---|
-| **Training tab** | The same tab: type the scores of an end on the keypad or use *Score from photo*, then *Save end*. The first end starts a session, *End session* closes it; an end saved more than three hours after the last one starts a new session on its own. |
+| **Training tab** | The same tab: *Start session*, then type the scores of each end on the keypad or use *Score from photo*, and *Save end*. The session's time counts from *Start session* and it runs until *End session*: no sight is there to close it after a pause. A session ended without an end leaves nothing behind. |
 | **History** | Every session with its ends, the points per end, the hits of the ends scored from photos, the trends, CSV, backup and import. A session kept without a sight is marked so and exists only on the phone (and in your backups): *Remove…* deletes it for good. |
 | **Hints** | Those that come from the scores and from where the arrows sit: a group off centre, vertical or horizontal spread, a wider group than usual, and what the session's ends say. Hold, cant, release and rhythm need a sight. |
 | **Play mode** | Personal bests, streaks, badges and goals, all from the sessions the app kept. The steady-hand score needs a sight. |

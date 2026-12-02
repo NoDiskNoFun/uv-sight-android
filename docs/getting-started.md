@@ -82,7 +82,7 @@ The project publishes every new build of the app and of the sight's firmware on 
 
 ## Using the app without a sight
 
-The app also works without a sight: *Settings → App and firmware → Use the app → Without sight*. You then type the scores of each end on the Training tab, or use **Score from photo**, and tap **Save end**. The app keeps the session itself: the first end starts it, **End session** closes it. History, the play mode and the hints that come from where the arrows sit work as described above. Choose your bow under *Settings → Bow*, because without a sight the app cannot know it. What only a sight measures is left out: the shot count, the aiming angle, cant and hold.
+The app also works without a sight: *Settings → App and firmware → Use the app → Without sight*. On the Training tab you tap **Start session**, then type the scores of each end, or use **Score from photo**, and tap **Save end**. The app keeps the session itself: it runs from **Start session** until you tap **End session**. History, the play mode and the hints that come from where the arrows sit work as described above. Choose your bow under *Settings → Bow*, because without a sight the app cannot know it. What only a sight measures is left out: the shot count, the aiming angle, cant and hold.
 
 ## If something does not work
 

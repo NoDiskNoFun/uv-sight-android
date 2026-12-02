@@ -149,8 +149,6 @@ class SightController(
         const val CONSOLE_KEY = "uvsight.console"
         const val MODE_KEY = "uvsight.mode"
         const val LOCAL_BOW_KEY = "uvsight.localBow"
-        /** Without a sight: an end saved after a pause this long starts a new session. */
-        const val LOCAL_PAUSE_MS = 3L * 3600 * 1000
         const val PREFER_SIGHT_KEY = "uvsight.sight.prefer"
         const val PREFER_ADDRESS_KEY = "uvsight.ble.prefer"   // read by the Bluetooth layer: only this address is accepted
         const val NOTIF_KEY = "uvsight.notif"
@@ -1033,16 +1031,15 @@ class SightController(
 
     // ---- without a sight: the app keeps the session ----
     /**
-     * Saves the entries as the next end of the app's own session. The first end opens a session; an end after a
-     * long pause closes the old one and opens a new one. The session is written to the archive after every end,
-     * so History, the hints and the play mode have it at once.
+     * Saves the entries as the next end of the app's own session, which Start session opened and which runs
+     * until End session (no sight is there to close it after a pause). The session is written to the archive
+     * after every end, so History, the hints and the play mode have it at once.
      */
     private fun saveLocalEnd() {
         val entries = s.entries
         val now = clock.now()
-        var ses = s.session?.takeIf { it.active && it.local }
-        if (ses != null && now - (ses.lastEndAt ?: ses.startedAt ?: now) > LOCAL_PAUSE_MS) { closeLocalSession(false); ses = null }
-        if (ses == null) ses = SessionInfo(counter = true, active = true, localKey = "local-$now", startedAt = now)
+        if (s.session?.local != true) startSession()
+        val ses = s.session?.takeIf { it.active && it.local } ?: return
         val key = ses.localKey!!; val start = ses.startedAt ?: now
         val sum = entries.sumOf { points(it) }; val x = entries.count { it == "X" }
         val dist = s.distM.takeIf { it > 0 }
@@ -1086,7 +1083,13 @@ class SightController(
     }
     fun counterOn() = send("shots on")
     fun counterOff() = send("shots off")
-    fun startSession() = send("shots start")
+    fun startSession() {
+        if (!s.photoOnly) { send("shots start"); return }
+        // without a sight the app keeps the session: it starts now and runs until End session
+        if (s.session?.local == true) return
+        set { copy(session = SessionInfo(counter = true, active = true, localKey = "local-${clock.now()}", startedAt = clock.now()), lastEnd = null) }
+        saveTraining()
+    }
 
     private fun recordEnd(m: EndMsg) {
         val key = s.currentSessionKey ?: run { lastSentScores = null; lastSentHits = null; lastSentMatch = null; lastSentMatchSrc = null; return }
