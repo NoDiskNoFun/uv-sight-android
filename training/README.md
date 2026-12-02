@@ -29,6 +29,35 @@ The page shows which device PyTorch found. It should say `cuda` and your card's 
 
 On the page: upload the ZIP from *Settings → Photo scoring → Export*, choose image size (640 is the default; 320 for a smaller, faster model, 800 for a little more precision at thin shafts), epochs, model size (`nano` is enough to start, `small` and `medium` are more exact and slower, on the phone too), precision (int8 is small and fast; float32 keeps the keypoints a little more exact at a four times larger model, which the phone's GPU runs as float16; the app takes both) and press *Start training*. The loss curve and the log update while it runs; *Stop* aborts the run (nothing is exported, start a new run with fewer epochs instead). Every run trains both models one after the other (the epochs apply to each). When it finishes, the results table shows, in archery terms, how many arrows were found and missed, the false alarms, the median entry-point error in millimetres, how often the ring was right, and for the face finder how many faces were found, how far its centre was off and how many of your arrows keep their ring when scored with its face instead of yours; plus a preview of the validation photos with your marks. *Download model (.zip)* gives `arrows.tflite`, `face.tflite` and `model.json` with these numbers. Copy the ZIP to the phone and import it under *Settings → Photo scoring → Detection models*; the app shows the evaluation on the settings card, and from then on *Score from photo* finds the face and the arrows itself. Each model can be switched off on its own in the app, and only hand-marked parts train: with the face finder on, the photos train the arrow detector, with the arrow detector on, the face finder. The trainer leaves out what a model proposed (`trainArrows` / `trainFace` in the records, or `model` / `faceSource` for older exports) from the datasets and from the evaluation, and says how many photos count for each.
 
+### Train for release: the models the app downloads
+
+*Train for release* on the page trains the three models the app offers under *Settings → Photo scoring → Detection models*, one after the other on the ticked exports, and uploads them to GitHub. Epochs, batch and validation share come from the fields above; the rest is fixed per category:
+
+| Category | Model size | Image size | Precision | For |
+|---|---|---|---|---|
+| **fast** | nano | 640 | int8 | older phones, a small download |
+| **medium** | small | 640 | float32 | the usual choice |
+| **strong** | medium | 800 | float32 | the most exact, a large download and slow on older phones |
+
+All three train on the same photos and are checked on the same validation photos (the split by session does not depend on the category), so their numbers in the results table compare. A release run takes about as long as three normal runs.
+
+**The check before the upload.** A model is held back only when it has clearly failed by the trainer's own numbers on the validation photos: the arrow detector found less than 60 % of the arrows or raised more false alarms than there are arrows, there is no face finder, or the face finder found the face on less than 60 % of the photos. Then nothing is uploaded and the page shows which category failed and why; *Publish anyway* uploads all three as they are. A model that is merely a little worse than the last one passes: the app shows its numbers next to those of the installed model. Mock runs are never uploaded.
+
+**Where it goes.** The models live in a repository of their own (`NOCKED_MODELS_REPO`, e.g. `NoDiskNoFun/nocked-models`), one GitHub release per publication: the model ZIPs and `models.json`, the list the app reads from `releases/latest/download/models.json`. The list names one model per category with its download address, size, SHA-256, training date, the settings and what the trainer measured, so the app shows all that before it downloads anything. A release is built as a draft and made public when everything is uploaded. An empty repository gets a README first, because a release needs a commit. Releases beyond the newest three are deleted, except those the list still points at.
+
+**One run as one category.** Every finished run in the results table has *Publish as* with a category next to it: that uploads this run alone and leaves the other two categories as they are (their entries keep pointing at the earlier release).
+
+**Setting it up.** Create a fine-grained personal access token on GitHub (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*): *Only select repositories* with the model repository, and under *Repository permissions* set *Contents* to *Read and write*. Put it into a file `.env` next to `docker-compose.yml` (the file is ignored by git; never commit a token):
+
+```
+NOCKED_MODELS_REPO=NoDiskNoFun/nocked-models
+NOCKED_GITHUB_TOKEN=github_pat_...
+```
+
+Then `docker compose up -d` (Compose reads `.env` and hands both values to the container); without Docker, export the two variables before `python3 webui.py`. The page says next to the button where it uploads to, or that it trains without uploading and what is missing. The token is never shown on the page or written to a log. When it expires, the upload fails with a message saying so, and the three models stay on the page with *Publish now* for after the new token is in place.
+
+`python3 -m unittest test_release` tests the check and the upload against a stand-in for GitHub.
+
 Photos whose proposals the archer accepted untouched never train or validate a model: their points are the earlier model's, not the archer's. They serve as a regression check instead. After the evaluation the trainer runs the new models over them and the results table's *Agreement* column says how far the new model agrees with what was accepted (arrows found, false alarms, rings the same, face found). That is agreement with the old model, not accuracy, and it says nothing about precision; but a sharp drop against an earlier run means the new model has fallen behind where the old one was right, even when the few validation photos do not show it. model.json carries it as `eval.agreement`.
 
 The trainer's own numbers are the ones to look at. Ultralytics' mAP values printed in the console come from its validation split, which with a few photos is one picture and says nothing. The int8 quantisation is calibrated on all photos of the run, not only the validation ones.

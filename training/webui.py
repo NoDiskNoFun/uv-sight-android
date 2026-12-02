@@ -38,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import facegeom              # noqa: E402
 import prepare_dataset       # noqa: E402
+import release               # noqa: E402
 
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("NOCKED_DATA") or ROOT / "data").resolve()    # uploaded exports
@@ -52,6 +53,8 @@ STAGES = ("arrows", "face")
 
 LOCK = threading.Lock()
 JOB = None                   # the running/last job, see Job
+RELEASE = None               # the running/last "Train for release", see Release
+PUBLISH = None               # the running/last publication of a single run: {state, run, category, text}
 MOCK_GPUS = None             # --mock-gpus: pretend this many CUDA devices exist
 
 
@@ -76,6 +79,54 @@ class Job:
 
     def snapshot(self):   # a copy: the training thread keeps changing the job while the page reads it
         return copy.deepcopy({k: getattr(self, k) for k in ("name", "state", "parallel", "stages", "epochs", "log", "error", "started", "result", "params")})
+
+
+class Release:
+    """ "Train for release": the three categories trained one after the other, checked, and uploaded to GitHub."""
+
+    def __init__(self, base, name):
+        self.base = base           # exports, epochs, batch, val: the same for all three
+        self.name = name
+        self.state = "training"    # training / publishing / held / done / failed / stopped
+        self.runs = {}             # category -> run name
+        self.current = None
+        self.reasons = {}          # category -> why it must not be published without asking
+        self.note = None
+        self.error = None
+        self.published = None      # {repo, release, models: [...]} once uploaded
+        self.started = time.time()
+        self.stop = False
+        self.log = []
+
+    def say(self, text):
+        self.log.append(f"{time.strftime('%H:%M:%S')} {text}")
+        del self.log[:-100]
+
+    KEYS = ("name", "state", "runs", "current", "reasons", "note", "error", "published", "started", "log", "base")
+
+    def snapshot(self):
+        return copy.deepcopy({k: getattr(self, k) for k in self.KEYS})
+
+    def save(self):
+        try:
+            (RUNS / "release.json").write_text(json.dumps(json_safe(self.snapshot()), indent=1))
+        except Exception:
+            pass
+
+    @staticmethod
+    def load():
+        """The last release run, so a held or not yet uploaded one can still be published after a restart."""
+        try:
+            d = json.loads((RUNS / "release.json").read_text())
+        except Exception:
+            return None
+        r = Release(d.get("base") or {}, d.get("name") or "release")
+        for k in Release.KEYS:
+            if k in d:
+                setattr(r, k, d[k])
+        if r.state in ("training", "publishing"):
+            r.state = "failed"; r.error = "the trainer was restarted while this ran"
+        return r
 
 
 # ----------------------------------------------------------------------------- hardware
@@ -333,7 +384,7 @@ def run_job(job, mock):
             ev["agreement"] = {k: ag.get(k) for k in ("images", "arrows", "found", "false_alarms", "recall", "ring_accuracy", "face_photos", "face_found", "face_ring_accuracy")}
         has_face = (run / "face.tflite").exists()
         info = {"name": job.name, "imgsz": imgsz, "task": "pose", "trained": time.time(), "train_photos": len(train), "val_photos": len(val),
-                "size": p.get("size", "n"), "precision": p.get("precision", "int8"),
+                "size": p.get("size", "n"), "precision": p.get("precision", "int8"), "category": p.get("category"),
                 "arrows": {"file": "arrows.tflite", "kpt": ["entry"]},
                 "face": {"file": "face.tflite", "kpt": facegeom.FACE_KPT} if has_face else None,
                 "eval": {k: v for k, v in ev.items() if k != "per_image"}}
@@ -344,7 +395,7 @@ def run_job(job, mock):
                 z.write(run / "face.tflite", "face.tflite")
             z.write(run / "model.json", "model.json")
         last = job.stages["arrows"]["metrics"]
-        summary = {"name": job.name, "params": p, "finished": time.time(), "duration_s": round(time.time() - job.started),
+        summary = {"name": job.name, "params": p, "category": p.get("category"), "finished": time.time(), "duration_s": round(time.time() - job.started),
                    "train_photos": len(train), "val_photos": len(val), "eval": ev, "model": "model.zip", "face_model": has_face, "mock": mock,
                    "parallel": parallel, "devices": {s: device_label(devices[s]) for s in stages},
                    "final_metrics": last[-1] if last else None}
@@ -356,6 +407,86 @@ def run_job(job, mock):
         job.stop = True   # a stage process still running is told to end
         (run / "STOP").touch() if run.exists() else None
         job.state = "failed"; job.error = f"{e}"; job.say("failed: " + "".join(traceback.format_exception_only(type(e), e)).strip())
+
+
+def run_release(rel, mock):
+    """Trains fast, medium and strong one after the other on the same photos (the split by session is the same
+    for all three, so their numbers compare), then checks and publishes them."""
+    global JOB
+    try:
+        for cat in release.ORDER:
+            if rel.stop:
+                rel.state = "stopped"; rel.say("stopped"); return
+            params = dict(rel.base, **release.CATEGORIES[cat], name=f"{rel.name}-{cat}", category=cat)
+            job = Job(params)
+            with LOCK:
+                JOB = job
+            rel.current = cat; rel.runs[cat] = job.name
+            rel.say(f"training {cat}: " + ", ".join(f"{k} {v}" for k, v in release.CATEGORIES[cat].items()))
+            run_job(job, mock)
+            if job.state != "done":
+                rel.state = "stopped" if job.state == "stopped" else "failed"
+                rel.error = None if job.state == "stopped" else f"{cat}: {job.error}"
+                rel.say(f"{cat} {job.state}: nothing is published")
+                return
+        rel.current = None
+        finish_release(rel, mock, force=False)
+    except Exception as e:
+        rel.state = "failed"; rel.error = f"{e}"; rel.say("failed: " + "".join(traceback.format_exception_only(type(e), e)).strip())
+    finally:
+        rel.current = None
+        rel.save()
+
+
+def finish_release(rel, mock, force):
+    """Checks the three runs and uploads them. A run that clearly failed holds the publication until the page says
+    "publish anyway" (force); mock runs are never uploaded; without the token everything stays here, ready."""
+    items = {}; reasons = {}
+    for cat in release.ORDER:
+        name = rel.runs.get(cat)
+        if not name:
+            continue
+        run = RUNS / name
+        summary = json.loads((run / "summary.json").read_text())
+        items[cat] = (run, summary)
+        why = release.gate(summary, (run / "model.zip").exists())
+        if why:
+            reasons[cat] = why
+    rel.reasons = reasons; rel.error = None
+    if mock or any(s.get("mock") for _, s in items.values()):
+        rel.state = "done"; rel.note = "mock runs are never uploaded"; rel.say(rel.note); return
+    repo, missing = release.configured()
+    if not repo:
+        rel.state = "done"; rel.note = "trained, not uploaded: " + missing; rel.say(rel.note); return
+    if reasons and not force:
+        rel.state = "held"; rel.note = "not uploaded: " + "; ".join(f"{c}: {', '.join(w)}" for c, w in reasons.items()); rel.say(rel.note); return
+    rel.state = "publishing"; rel.note = None
+    index = release.publish(release.GitHub(repo, os.environ["NOCKED_GITHUB_TOKEN"].strip()), items, say=rel.say, workdir=RUNS)
+    rel.published = {"repo": repo, "release": index["release"], "models": [{"category": e["category"], "file": e["file"], "size": e["size"]} for e in index["models"]]}
+    rel.state = "done"; rel.note = f"published to {repo} as {index['release']}"
+
+
+def publish_single(run_name, category, force):
+    """Publishes one finished run as one category; the other categories keep what they have."""
+    global PUBLISH
+    st = {"state": "publishing", "run": run_name, "category": category, "text": "uploading…", "started": time.time()}
+    PUBLISH = st
+    try:
+        run = RUNS / run_name
+        summary = json.loads((run / "summary.json").read_text())
+        why = release.gate(summary, (run / "model.zip").exists())
+        if summary.get("mock"):
+            st.update(state="failed", text="mock runs are never uploaded"); return
+        repo, missing = release.configured()
+        if not repo:
+            st.update(state="failed", text=missing); return
+        if why and not force:
+            st.update(state="held", text="; ".join(why)); return
+        log = []
+        index = release.publish(release.GitHub(repo, os.environ["NOCKED_GITHUB_TOKEN"].strip()), {category: (run, summary)}, say=log.append, workdir=RUNS)
+        st.update(state="done", text=f"published to {repo} as {index['release']}")
+    except Exception as e:
+        st.update(state="failed", text=f"{e}")
 
 
 def fetch_weights(job, size):
@@ -641,7 +772,7 @@ def runs_list():
             s = json.loads(d.read_text()); s.pop("eval", None) if False else None
             out.append({"name": s["name"], "finished": s["finished"], "duration_s": s["duration_s"], "train_photos": s["train_photos"],
                         "val_photos": s["val_photos"], "eval": {k: v for k, v in s["eval"].items() if k != "per_image"},
-                        "params": s["params"], "exports": s["params"].get("exports") or [s["params"].get("export")],
+                        "params": s["params"], "category": s.get("category"), "exports": s["params"].get("exports") or [s["params"].get("export")],
                         "mock": s.get("mock", False), "parallel": s.get("parallel", False), "model": (d.parent / "model.zip").exists(), "face_model": s.get("face_model", False)})
         except Exception:
             pass
@@ -706,7 +837,11 @@ progress{width:100%;height:14px}
 </div>
 <div class="row"><button id="start">Start training</button><button class="sec" id="stop" disabled>Stop</button><span id="jobmsg" class="muted"></span></div>
 <div id="stages"></div>
-<pre id="log" hidden></pre></div>
+<pre id="log" hidden></pre>
+<h2>Or: train for release</h2>
+<div class="muted">Trains the three models the app offers for download, one after the other on the ticked exports, with the epochs, batch and validation share set above (image size, model size and precision come from the category): <b>fast</b> (nano, 640, int8), <b>medium</b> (small, 640, float32), <b>strong</b> (medium, 800, float32). Then uploads them to GitHub, where the app finds them. A model that clearly failed on the validation photos holds the upload until you decide.</div>
+<div class="row" style="margin-top:8px"><button id="release">Train for release</button><span id="relcfg" class="muted"></span></div>
+<div id="relbox" style="margin-top:8px"></div></div>
 <div class="card"><h2>3. Results</h2><div id="runs" class="muted">No runs yet.</div></div>
 <div class="card" id="prevcard" hidden><h2>Preview</h2>
 <div class="row"><button class="sec" id="prev">◀</button><span id="pinfo" class="muted grow"></span><button class="sec" id="next">▶</button></div>
@@ -723,12 +858,30 @@ $('gpu').className=st.export_missing&&st.export_missing.length?'err':'muted';if(
 for(const e of st.exports)if(!chosen.has(e.name))chosen.set(e.name,true);
 $('exports').innerHTML=st.exports.length?st.exports.map(e=>`<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-n="${e.name}" ${chosen.get(e.name)?'checked':''}> ${e.name} <span class="muted">(${(e.size/1048576).toFixed(1)} MB)</span></label>`).join('<br>'):'<span class="muted">No export uploaded yet.</span>';
 for(const cb of $('exports').querySelectorAll('input'))cb.onchange=()=>{chosen.set(cb.dataset.n,cb.checked);refresh()};
-const j=st.job;const running=j&&j.state==='running';
+const j=st.job;const rel=st.release;const relBusy=!!rel&&(rel.state==='training'||rel.state==='publishing');const running=(j&&j.state==='running')||relBusy;
+$('release').disabled=running||!st.exports.some(e=>chosen.get(e.name))||!(st.ultralytics||st.mock)||(!st.mock&&st.export_missing&&st.export_missing.length>0);
+$('relcfg').textContent=st.publish.repo?`uploads to ${st.publish.repo}`:`trains without uploading: ${st.publish.missing}`;
+renderRelease(rel);
 $('start').disabled=running||!st.exports.some(e=>chosen.get(e.name))||!(st.ultralytics||st.mock)||(!st.mock&&st.export_missing&&st.export_missing.length>0);$('stop').disabled=!running;
 if(j){$('jobmsg').textContent=`${j.name}: ${j.state}`+(j.error?` – ${j.error}`:'')+(running&&Object.keys(j.stages||{}).length?(j.parallel?' · both models at the same time':' · one model after the other'):'');
 $('jobmsg').className=j.state==='failed'?'err':j.state==='done'?'ok':'muted';
 $('log').hidden=false;$('log').textContent=j.log.join('\n');$('log').scrollTop=1e9;renderStages(j)}
 renderRuns(st.runs);}
+function renderRelease(rel){const box=$('relbox');if(!rel){box.innerHTML='';return}
+const cls=rel.state==='failed'?'err':rel.state==='done'&&rel.published?'ok':rel.state==='held'?'err':'muted';
+let h=`<div class="${cls}">${rel.name}: ${rel.state}${rel.error?` – ${esc(rel.error)}`:''}${rel.note?` – ${esc(rel.note)}`:''}</div>`;
+h+='<table>'+['fast','medium','strong'].map(c=>{const run=rel.runs[c];const why=(rel.reasons||{})[c];
+return `<tr><td>${c}</td><td>${run?esc(run):'<span class="muted">waiting</span>'}${rel.current===c?' <span class="muted">(training)</span>':''}</td><td>${why?`<span class="err">${esc(why.join('; '))}</span>`:(run&&rel.current!==c&&rel.state!=='training'?'<span class="ok">passed the check</span>':'')}</td></tr>`}).join('')+'</table>';
+if(rel.state==='held')h+='<div class="row" style="margin-top:8px"><button id="relforce">Publish anyway</button><span class="muted">Uploads all three as they are.</span></div>';
+else if(rel.state==='done'&&!rel.published&&st.publish.repo&&!st.mock&&Object.keys(rel.runs).length===3)h+='<div class="row" style="margin-top:8px"><button id="relforce">Publish now</button></div>';
+if(rel.published)h+=`<div class="muted" style="margin-top:6px">In the release ${esc(rel.published.release)}: `+rel.published.models.map(m=>`${m.category} ${(m.size/1048576).toFixed(1)} MB`).join(', ')+` · <a style="color:#F2C230" href="https://github.com/${esc(rel.published.repo)}/releases" target="_blank" rel="noopener">open on GitHub</a></div>`;
+if(rel.log&&rel.log.length)h+=`<pre style="max-height:110px">${esc(rel.log.join('\n'))}</pre>`;
+if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;const f=$('relforce');if(f)f.onclick=async()=>{f.disabled=true;const r=await api('/api/release/publish',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});if(!r.ok)alert(r.error);refresh()}}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function publishRun(run){const cat=document.querySelector(`select[data-run="${run}"]`).value;if(!confirm(`Publish ${run} as "${cat}"? The app will offer it for download; the other categories stay as they are.`))return;
+let r=await api('/api/publish',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({run,category:cat})});
+if(r.held&&confirm(`This run did not pass the check: ${r.held}. Publish anyway?`))r=await api('/api/publish',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({run,category:cat,force:true})});
+if(!r.ok&&!r.held)alert(r.error);refresh()}
 function renderStages(j){const box=$('stages');const ss=j.stages||{};
 for(const el of [...box.children])if(!ss[el.dataset.s])el.remove();
 for(const [s,v] of Object.entries(ss)){let el=box.querySelector(`[data-s="${s}"]`);
@@ -746,8 +899,9 @@ $('runs').innerHTML='<table><tr><th>Run</th><th>Photos</th><th>Arrows found</th>
 const agTxt=ag&&ag.arrows?`${ag.found}/${ag.arrows}${ag.recall!=null?` (${Math.round(ag.recall*100)} %)`:''}, ${ag.false_alarms} false<br><span class="muted" style="font-size:.8rem">rings ${ag.ring_accuracy!=null?Math.round(ag.ring_accuracy*100)+' %':'–'}${ag.face_photos?`, face ${ag.face_found}/${ag.face_photos}`:''} · ${ag.images} photos</span>`:'–';
 const face=e.face_photos?`${e.face_found}/${e.face_photos}`+(e.face_center_mm_median!=null?`<br><span class="muted" style="font-size:.8rem">centre ${e.face_center_mm_median} mm off, rings ${e.face_ring_accuracy!=null?Math.round(e.face_ring_accuracy*100)+' %':'–'} the same</span>`:''):'–';
 const pe=e.per_export||{};const peTxt=Object.keys(pe).length>1?'<br><span class="muted" style="font-size:.8rem">'+Object.entries(pe).map(([k,v])=>`${k}: ${v.found}/${v.arrows}, ${v.false_alarms} false`).join('<br>')+'</span>':'';
-return `<tr><td>${r.name}${r.mock?' <span class="muted">(mock)</span>':''}${peTxt}</td><td>${r.train_photos}+${r.val_photos}</td><td>${e.found}/${e.arrows}${e.recall!=null?` (${Math.round(e.recall*100)} %)`:''}</td><td>${e.false_alarms}</td><td>${e.mm_error_median!=null?e.mm_error_median+' mm median':fmt(e.px_error_mean)+' px'}</td><td>${e.ring_accuracy!=null?Math.round(e.ring_accuracy*100)+' %':'–'}</td><td>${face}</td><td>${agTxt}</td><td>${Math.round(r.duration_s/60)} min${r.parallel?'<br><span class="muted" style="font-size:.8rem">2 GPUs</span>':''}</td>
-<td>${r.model?`<a href="/files/${r.name}/model.zip" download="${r.name}.zip"><button>Download model (.zip)</button></a>`:''} <button class="sec" onclick="openPreview('${r.name}')">Preview</button></td></tr>`}).join('')+'</table>';}
+const pubTxt=st.publish.repo&&r.model&&!r.mock?`<br><select data-run="${r.name}" style="margin-top:6px">${['fast','medium','strong'].map(c=>`<option${c===r.category?' selected':''}>${c}</option>`).join('')}</select> <button class="sec" onclick="publishRun('${r.name}')">Publish as</button>`:'';
+return `<tr><td>${r.name}${r.category?` <span class="muted">(${r.category})</span>`:''}${r.mock?' <span class="muted">(mock)</span>':''}${peTxt}</td><td>${r.train_photos}+${r.val_photos}</td><td>${e.found}/${e.arrows}${e.recall!=null?` (${Math.round(e.recall*100)} %)`:''}</td><td>${e.false_alarms}</td><td>${e.mm_error_median!=null?e.mm_error_median+' mm median':fmt(e.px_error_mean)+' px'}</td><td>${e.ring_accuracy!=null?Math.round(e.ring_accuracy*100)+' %':'–'}</td><td>${face}</td><td>${agTxt}</td><td>${Math.round(r.duration_s/60)} min${r.parallel?'<br><span class="muted" style="font-size:.8rem">2 GPUs</span>':''}</td>
+<td>${r.model?`<a href="/files/${r.name}/model.zip" download="${r.name}.zip"><button>Download model (.zip)</button></a>`:''} <button class="sec" onclick="openPreview('${r.name}')">Preview</button>${pubTxt}</td></tr>`}).join('')+'</table>'+(st.publish.single?`<div class="${st.publish.single.state==='failed'||st.publish.single.state==='held'?'err':st.publish.single.state==='done'?'ok':'muted'}" style="margin-top:8px">${esc(st.publish.single.run)} as ${esc(st.publish.single.category)}: ${esc(st.publish.single.text)}</div>`:'');}
 async function openPreview(run,idx=0){prevRun=run;const p=await api(`/api/preview?run=${encodeURIComponent(run)}&i=${idx}`);if(p.error){alert(p.error);return}prevIdx=p.index;
 $('prevcard').hidden=false;$('pinfo').textContent=`${run}: photo ${p.index+1} of ${p.count} · ${p.id} · ${p.face}`+(p.light!=null?` · light ${p.light}`:p.env?` · ${p.env}`:'')+(p.export?` · from ${p.export}`:'')+(p.stats?` · marks ${p.stats.marks}, found ${p.stats.found}, false ${p.stats.false}`+(p.stats.face==null?'':p.stats.face?', face found':', face missed'):'');
 const img=new Image();img.onload=()=>{const c=$('pv');const k=Math.min(900/img.width,600/img.height);c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
@@ -759,6 +913,9 @@ $('prev').onclick=()=>openPreview(prevRun,prevIdx-1);$('next').onclick=()=>openP
 $('upload').onclick=async()=>{const fs=[...$('file').files];if(!fs.length)return;const done=[];for(const f of fs){$('upmsg').textContent=`uploading ${f.name}…`;const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'PUT',body:f});const j=await r.json();if(!j.ok){$('upmsg').textContent=j.error;return}done.push(j.name)}$('upmsg').textContent=`stored ${done.join(', ')}`;refresh()};
 $('start').onclick=async()=>{const body={exports:st.exports.map(e=>e.name).filter(n=>chosen.get(n)),imgsz:$('imgsz').value,epochs:$('epochs').value,size:$('size').value,precision:$('precision').value,batch:$('batch').value,val:$('val').value,name:$('name').value};
 const j=await api('/api/train',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!j.ok)alert(j.error);refresh()};
+$('release').onclick=async()=>{const body={exports:st.exports.map(e=>e.name).filter(n=>chosen.get(n)),epochs:$('epochs').value,batch:$('batch').value,val:$('val').value};
+if(!confirm('Train the three release models now? This takes about as long as three normal runs.'+(st.publish.repo?` They are uploaded to ${st.publish.repo} when they pass the check.`:' Nothing is uploaded: the GitHub access is not set up.')))return;
+const j=await api('/api/release',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!j.ok)alert(j.error);refresh()};
 $('stop').onclick=()=>api('/api/stop',{method:'POST'});
 refresh();setInterval(refresh,2000);
 </script></body></html>"""
@@ -782,8 +939,11 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/state":
             with LOCK:
                 job = JOB.snapshot() if JOB else None
+                rel = RELEASE.snapshot() if RELEASE else None
+            repo, missing = release.configured()
             self.send_json({"gpu": gpu_info(), "ultralytics": ultralytics_available(), "export_missing": export_missing(), "env": env_note(),
-                            "mock": Handler.mock, "exports": exports_list(), "job": job, "runs": runs_list()})
+                            "mock": Handler.mock, "exports": exports_list(), "job": job, "runs": runs_list(), "release": rel,
+                            "publish": {"repo": repo, "missing": missing, "single": PUBLISH}})
         elif u.path == "/api/preview":
             try:
                 self.send_json(preview(Path(q["run"][0]).name, int(q.get("i", ["0"])[0])))
@@ -824,12 +984,65 @@ class Handler(BaseHTTPRequestHandler):
             dest.unlink(missing_ok=True); self.send_json({"ok": False, "error": f"not a Nocked export: {e}"}); return
         self.send_json({"ok": True, "name": name})
 
+    def check_can_train(self, body):
+        """The exports to train on, or None after the refusal was sent. Call with LOCK held."""
+        if (JOB and JOB.state == "running") or (RELEASE and RELEASE.state in ("training", "publishing")):
+            self.send_json({"ok": False, "error": "a training is running"}); return None
+        exports = [Path(n).name for n in (body.get("exports") or ([body["export"]] if body.get("export") else []))]
+        exports = [n for n in exports if (DATA / n).exists()]
+        if not exports:
+            self.send_json({"ok": False, "error": "upload an export first and tick at least one"}); return None
+        if not (ultralytics_available() or Handler.mock):
+            self.send_json({"ok": False, "error": "Ultralytics is not installed"}); return None
+        miss = export_missing() if not Handler.mock else []
+        if miss:
+            self.send_json({"ok": False, "error": "the TFLite export needs " + ", ".join(miss) + f": run pip install -r requirements.txt with the Python this page uses ({sys.executable})"}); return None
+        return exports
+
     def do_POST(self):
-        global JOB
+        global JOB, RELEASE
         u = urllib.parse.urlparse(self.path)
         n = int(self.headers.get("content-length", "0")); body = json.loads(self.rfile.read(n) or b"{}")
-        if u.path == "/api/train":
+        if u.path == "/api/release":
             with LOCK:
+                exports = self.check_can_train(body)
+                if exports is None:
+                    return
+                name = time.strftime("release-%Y%m%d-%H%M%S")
+                RELEASE = Release({"exports": exports, "epochs": int(body.get("epochs", 120)), "batch": int(body.get("batch", 16)), "val": float(body.get("val", 0.2))}, name)
+                threading.Thread(target=run_release, args=(RELEASE, Handler.mock), daemon=True).start()
+            self.send_json({"ok": True, "name": name})
+        elif u.path == "/api/release/publish":
+            with LOCK:
+                rel = RELEASE
+                if not rel or rel.state not in ("held", "done") or rel.published or len(rel.runs) != len(release.ORDER):
+                    self.send_json({"ok": False, "error": "there is no finished release run waiting to be published"}); return
+                rel.state = "publishing"
+
+                def work():
+                    try:
+                        finish_release(rel, Handler.mock, force=True)
+                    except Exception as e:
+                        rel.state = "failed"; rel.error = f"{e}"; rel.say(f"failed: {e}")
+                    rel.save()
+                threading.Thread(target=work, daemon=True).start()
+            self.send_json({"ok": True})
+        elif u.path == "/api/publish":
+            run = Path(str(body.get("run") or "")).name; cat = body.get("category")
+            if cat not in release.CATEGORIES or not (RUNS / run / "summary.json").exists():
+                self.send_json({"ok": False, "error": "unknown run or category"}); return
+            if PUBLISH and PUBLISH.get("state") == "publishing":
+                self.send_json({"ok": False, "error": "another publication is running"}); return
+            if not body.get("force"):
+                why = release.gate(json.loads((RUNS / run / "summary.json").read_text()), (RUNS / run / "model.zip").exists())
+                if why:
+                    self.send_json({"ok": False, "held": "; ".join(why)}); return
+            threading.Thread(target=publish_single, args=(run, cat, bool(body.get("force"))), daemon=True).start()
+            self.send_json({"ok": True})
+        elif u.path == "/api/train":
+            with LOCK:
+                if RELEASE and RELEASE.state in ("training", "publishing"):
+                    self.send_json({"ok": False, "error": "a release training is running"}); return
                 if JOB and JOB.state == "running":
                     self.send_json({"ok": False, "error": "a training is running"}); return
                 exports = [Path(n).name for n in (body.get("exports") or ([body["export"]] if body.get("export") else []))]
@@ -849,6 +1062,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "name": name})
         elif u.path == "/api/stop":
             with LOCK:
+                if RELEASE and RELEASE.state == "training":
+                    RELEASE.stop = True
                 if JOB and JOB.state == "running":
                     JOB.stop = True
             self.send_json({"ok": True})
@@ -867,6 +1082,8 @@ def main():
     Handler.mock = a.mock
     MOCK_GPUS = a.mock_gpus if a.mock else None
     DATA.mkdir(exist_ok=True); RUNS.mkdir(exist_ok=True)
+    global RELEASE
+    RELEASE = Release.load()
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     print(f"Nocked trainer at http://{'localhost' if a.host == '127.0.0.1' else a.host}:{a.port}" + ("  (mock)" if a.mock else ""))
     print(env_note())

@@ -39,7 +39,7 @@ RUN python -c "from ultralytics import YOLO; [YOLO(f'yolo11{s}-pose.pt') for s i
  && rm -rf /tmp/check \
  && mkdir -p /data /runs "$YOLO_CONFIG_DIR" && chmod -R a+rwX /app /data /runs
 
-COPY facegeom.py prepare_dataset.py webui.py train.sh ./
+COPY facegeom.py prepare_dataset.py release.py webui.py train.sh ./
 
 EXPOSE 8000
 VOLUME ["/data", "/runs"]

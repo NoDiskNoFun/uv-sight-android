@@ -16,6 +16,12 @@ services:
     volumes:
       - ./data:/data                          # uploaded exports
       - ./runs:/runs                          # one folder per run, with model.zip
+    # "Train for release" uploads the models to GitHub. Both values come from a file .env next to this one
+    # (never committed): NOCKED_MODELS_REPO=owner/name and NOCKED_GITHUB_TOKEN=github_pat_... (a fine-grained
+    # token for that one repository with Contents: read and write). Without them the page trains but does not upload.
+    environment:
+      - NOCKED_MODELS_REPO=${NOCKED_MODELS_REPO:-}
+      - NOCKED_GITHUB_TOKEN=${NOCKED_GITHUB_TOKEN:-}
     deploy:
       resources:
         reservations:
