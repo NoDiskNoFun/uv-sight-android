@@ -840,7 +840,8 @@ progress{width:100%;height:14px}
 <pre id="log" hidden></pre>
 <h2>Or: train for release</h2>
 <div class="muted">Trains the three models the app offers for download, one after the other on the ticked exports, with the epochs, batch and validation share set above (image size, model size and precision come from the category): <b>fast</b> (nano, 640, int8), <b>medium</b> (small, 640, float32), <b>strong</b> (medium, 800, float32). Then uploads them to GitHub, where the app finds them. A model that clearly failed on the validation photos holds the upload until you decide.</div>
-<div class="row" style="margin-top:8px"><button id="release">Train for release</button><span id="relcfg" class="muted"></span></div>
+<div class="row" style="margin-top:8px"><button id="release">Train for release</button><span id="relvals"></span></div>
+<div id="relcfg" class="muted" style="margin-top:4px"></div>
 <div id="relbox" style="margin-top:8px"></div></div>
 <div class="card"><h2>3. Results</h2><div id="runs" class="muted">No runs yet.</div></div>
 <div class="card" id="prevcard" hidden><h2>Preview</h2>
@@ -861,6 +862,7 @@ for(const cb of $('exports').querySelectorAll('input'))cb.onchange=()=>{chosen.s
 const j=st.job;const rel=st.release;const relBusy=!!rel&&(rel.state==='training'||rel.state==='publishing');const running=(j&&j.state==='running')||relBusy;
 $('release').disabled=running||!st.exports.some(e=>chosen.get(e.name))||!(st.ultralytics||st.mock)||(!st.mock&&st.export_missing&&st.export_missing.length>0);
 $('relcfg').textContent=st.publish.repo?`uploads to ${st.publish.repo}`:`trains without uploading: ${st.publish.missing}`;
+showRelValues();
 renderRelease(rel);
 $('start').disabled=running||!st.exports.some(e=>chosen.get(e.name))||!(st.ultralytics||st.mock)||(!st.mock&&st.export_missing&&st.export_missing.length>0);$('stop').disabled=!running;
 if(j){$('jobmsg').textContent=`${j.name}: ${j.state}`+(j.error?` – ${j.error}`:'')+(running&&Object.keys(j.stages||{}).length?(j.parallel?' · both models at the same time':' · one model after the other'):'');
@@ -877,6 +879,7 @@ else if(rel.state==='done'&&!rel.published&&st.publish.repo&&!st.mock&&Object.ke
 if(rel.published)h+=`<div class="muted" style="margin-top:6px">In the release ${esc(rel.published.release)}: `+rel.published.models.map(m=>`${m.category} ${(m.size/1048576).toFixed(1)} MB`).join(', ')+` · <a style="color:#F2C230" href="https://github.com/${esc(rel.published.repo)}/releases" target="_blank" rel="noopener">open on GitHub</a></div>`;
 if(rel.log&&rel.log.length)h+=`<pre style="max-height:110px">${esc(rel.log.join('\n'))}</pre>`;
 if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;const f=$('relforce');if(f)f.onclick=async()=>{f.disabled=true;const r=await api('/api/release/publish',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});if(!r.ok)alert(r.error);refresh()}}}
+function showRelValues(){$('relvals').textContent=`Uses the fields above: ${$('epochs').value} epochs per model, batch ${$('batch').value}, validation share ${$('val').value}. Change them there before you start.`}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function publishRun(run){const cat=document.querySelector(`select[data-run="${run}"]`).value;if(!confirm(`Publish ${run} as "${cat}"? The app will offer it for download; the other categories stay as they are.`))return;
 let r=await api('/api/publish',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({run,category:cat})});
@@ -914,9 +917,10 @@ $('upload').onclick=async()=>{const fs=[...$('file').files];if(!fs.length)return
 $('start').onclick=async()=>{const body={exports:st.exports.map(e=>e.name).filter(n=>chosen.get(n)),imgsz:$('imgsz').value,epochs:$('epochs').value,size:$('size').value,precision:$('precision').value,batch:$('batch').value,val:$('val').value,name:$('name').value};
 const j=await api('/api/train',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!j.ok)alert(j.error);refresh()};
 $('release').onclick=async()=>{const body={exports:st.exports.map(e=>e.name).filter(n=>chosen.get(n)),epochs:$('epochs').value,batch:$('batch').value,val:$('val').value};
-if(!confirm('Train the three release models now? This takes about as long as three normal runs.'+(st.publish.repo?` They are uploaded to ${st.publish.repo} when they pass the check.`:' Nothing is uploaded: the GitHub access is not set up.')))return;
+if(!confirm(`Train the three release models now, each with ${body.epochs} epochs, batch ${body.batch} and validation share ${body.val}? This takes about as long as three normal runs.`+(st.publish.repo?` They are uploaded to ${st.publish.repo} when they pass the check.`:' Nothing is uploaded: the GitHub access is not set up.')))return;
 const j=await api('/api/release',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!j.ok)alert(j.error);refresh()};
 $('stop').onclick=()=>api('/api/stop',{method:'POST'});
+for(const id of ['epochs','batch','val'])$(id).oninput=showRelValues;
 refresh();setInterval(refresh,2000);
 </script></body></html>"""
 

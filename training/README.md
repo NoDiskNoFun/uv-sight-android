@@ -31,7 +31,7 @@ On the page: upload the ZIP from *Settings → Photo scoring → Export*, choose
 
 ### Train for release: the models the app downloads
 
-*Train for release* on the page trains the three models the app offers under *Settings → Photo scoring → Detection models*, one after the other on the ticked exports, and uploads them to GitHub. Epochs, batch and validation share come from the fields above; the rest is fixed per category:
+*Train for release* on the page trains the three models the app offers under *Settings → Photo scoring → Detection models*, one after the other on the ticked exports, and uploads them to GitHub. Epochs, batch and validation share come from the fields of the *Train* section above the button (the page repeats the values it will use next to the button and in the question before the start); the same values apply to all three. Model size, image size and precision are fixed per category:
 
 | Category | Model size | Image size | Precision | For |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ On the page: upload the ZIP from *Settings → Photo scoring → Export*, choose
 | **medium** | small | 640 | float32 | the usual choice |
 | **strong** | medium | 800 | float32 | the most exact, a large download and slow on older phones |
 
-All three train on the same photos and are checked on the same validation photos (the split by session does not depend on the category), so their numbers in the results table compare. A release run takes about as long as three normal runs.
+All three train on the same photos and are checked on the same validation photos (the split by session does not depend on the category), so their numbers in the results table compare. A release run takes about as long as three normal runs. The batch has to fit the largest of the three: if *strong* (medium model at 800 pixels) runs out of GPU memory, lower the batch and start again.
 
 **The check before the upload.** A model is held back only when it has clearly failed by the trainer's own numbers on the validation photos: the arrow detector found less than 60 % of the arrows or raised more false alarms than there are arrows, there is no face finder, or the face finder found the face on less than 60 % of the photos. Then nothing is uploaded and the page shows which category failed and why; *Publish anyway* uploads all three as they are. A model that is merely a little worse than the last one passes: the app shows its numbers next to those of the installed model. Mock runs are never uploaded.
 
