@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.magnifier
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
@@ -49,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -428,8 +433,19 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
             // The photo is drawn by hand with the view's shift and zoom. (An Image composable was clipped to the
             // container before the zoom applied, so on small screens only the photo's top-left corner showed.)
             val photo = remember(bitmap) { bitmap?.asImageBitmap() }
+            // While a finder is still looking and nothing has been marked by hand, the photo is shown in black and
+            // white and darkened, with a spinner on top; its colour comes back when the finder is through. Tapping
+            // still works: a mark set by hand ends the waiting look at once.
+            val searchingFace = step == 1 && !faceLooked && faces.all { it.center == null && it.edge.isEmpty() }
+            val searchingArrows = step == 2 && hasArrowModel && detections == null && marks.isEmpty()
+            val searching = bitmap != null && (searchingFace || searchingArrows)
+            val wash by animateFloatAsState(if (searching) 1f else 0f, tween(400), label = "searching")
             Canvas(Modifier.fillMaxSize()) {
-                photo?.let { img -> withTransform({ translate(offset.x, offset.y); scale(scale, scale, pivot = Offset.Zero) }) { drawImage(img) } }
+                photo?.let { img -> withTransform({ translate(offset.x, offset.y); scale(scale, scale, pivot = Offset.Zero) }) {
+                    val w = wash
+                    drawImage(img, colorFilter = if (w > 0.01f) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f - w) }) else null)
+                    if (w > 0.01f) drawRect(Color.Black.copy(alpha = 0.5f * w), size = androidx.compose.ui.geometry.Size(img.width.toFloat(), img.height.toFloat()))
+                } }
                 val stroke = Stroke(2.dp.toPx())
                 for (g in geometries) {
                     if (g == null) continue
@@ -465,6 +481,11 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                         drawText(sl, topLeft = s + Offset(14.dp.toPx(), tl.size.height / 2f + 1.dp.toPx()))
                     }
                 }
+            }
+            if (searching) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = uv.gold)
+                Text(if (searchingArrows) tr("Looking for the arrows…") else if (spotCount > 1) tr("Looking for the spots…") else tr("Looking for the face…"),
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             }
         }
 
