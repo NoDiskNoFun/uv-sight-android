@@ -459,7 +459,6 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                     (gc?.let { " · group centre ${fmt(kotlin.math.abs(it.x) / 10, 1)} cm ${if (it.x < 0) "left" else "right"}, ${fmt(kotlin.math.abs(it.y) / 10, 1)} cm ${if (it.y < 0) "low" else "high"}" } ?: ""),
                     color = uv.muted, fontSize = 14.sp)
                 if (skipFace) Text(tr("Without the face marking, pick the ring of each arrow below."), color = uv.muted, fontSize = 13.sp)
-                if (innerTen && !skipFace) Text(tr("Compound rule: only the small inner ring scores 10 (shown as X), the rest of the 10 zone scores 9."), color = uv.muted, fontSize = 12.sp)
                 if (hasArrowModel && detections == null) Text(tr("Looking for arrows…"), color = uv.muted, fontSize = 12.sp)
                 if (endShots != null && shotAssign != null) {
                     val acc = ctl.matchAccuracy(state.setups?.active)
