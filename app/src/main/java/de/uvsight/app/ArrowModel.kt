@@ -218,13 +218,26 @@ class TflitePoseDetector(file: File, gpu: Boolean = false, gpuCache: File? = nul
 
     fun describe(name: String) = ModelPart(name, inputSize, input.dataType().name, output.shape().toList(), keypoints)
 
-    fun detect(bitmap: Bitmap, confThreshold: Double): List<Detection> {
-        val lb = Letterbox.fit(bitmap.width, bitmap.height, inputSize)
-        // letterbox onto a grey square
+    fun detect(bitmap: Bitmap, confThreshold: Double): List<Detection> =
+        detect(bitmap, Letterbox.fit(bitmap.width, bitmap.height, inputSize), android.graphics.Rect(0, 0, bitmap.width, bitmap.height), confThreshold)
+
+    /**
+     * Looks at one found face alone: only the square around it, set into the grey input at the size a face
+     * usually has in a photo (see FaceCrop). The proposals come back in the pixels of the whole [bitmap].
+     */
+    fun detectAround(bitmap: Bitmap, face: de.uvsight.core.FoundFace, confThreshold: Double): List<Detection> {
+        val s = de.uvsight.core.FaceCrop.source(face, bitmap.width, bitmap.height)
+        if (s[2] - s[0] < 8 || s[3] - s[1] < 8) return emptyList()
+        return detect(bitmap, de.uvsight.core.FaceCrop.letterbox(face, inputSize), android.graphics.Rect(s[0], s[1], s[2], s[3]), confThreshold)
+    }
+
+    /** Runs the model on the part [src] of the bitmap, placed in the square input as [lb] says (image pixel p at p * scale + pad). */
+    private fun detect(bitmap: Bitmap, lb: Letterbox, src: android.graphics.Rect, confThreshold: Double): List<Detection> {
+        // onto a grey square
         val square = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888)
         Canvas(square).apply {
             drawColor(Color.rgb(114, 114, 114))
-            drawBitmap(bitmap, null, RectF(lb.padX.toFloat(), lb.padY.toFloat(), (lb.padX + bitmap.width * lb.scale).toFloat(), (lb.padY + bitmap.height * lb.scale).toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+            drawBitmap(bitmap, src, RectF((lb.padX + src.left * lb.scale).toFloat(), (lb.padY + src.top * lb.scale).toFloat(), (lb.padX + src.right * lb.scale).toFloat(), (lb.padY + src.bottom * lb.scale).toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
         }
         val pixels = IntArray(inputSize * inputSize)
         square.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)

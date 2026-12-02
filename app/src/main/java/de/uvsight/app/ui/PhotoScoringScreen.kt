@@ -157,7 +157,9 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
     // face type; the classical finder looks again when the type changes between a full face and a spot face.
     var modelFaces by remember { mutableStateOf<List<FoundFace>?>(if (hasFaceModel) null else emptyList()) }
     var classicFaces by remember { mutableStateOf<List<FoundFace>?>(if (useClassic) null else emptyList()) }
-    val faceLooked = modelFaces != null && classicFaces != null                              // the finders have run (or there are none)
+    // Spots the AI finder did not see in the whole picture, shown to it again one by one; null while that runs
+    var cropFaces by remember { mutableStateOf<List<FoundFace>?>(emptyList()) }
+    val faceLooked = modelFaces != null && classicFaces != null && cropFaces != null         // the finders have run (or there are none)
     var manualShot by remember { mutableStateOf(mapOf<Int, Int>()) }   // mark index -> shot index the user set by hand
     val endShots = state.endShots
     LaunchedEffect(step) { if (step == 2) ctl.requestShots() }
@@ -213,10 +215,25 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
             runCatching { val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); ClassicFaceFinder.find(px, b.width, b.height, type, prefs.classicMin) }.getOrDefault(emptyList())
         }
     }
+    // On a spot face a model that learnt from single faces takes only one of the three spots for a face. Each
+    // classical find it did not confirm in the whole picture is therefore shown to it again alone (FaceCrop);
+    // a model that knows spots confirms all three at once and this step costs nothing.
+    LaunchedEffect(modelFaces, classicFaces, spotCount) {
+        val m = modelFaces ?: return@LaunchedEffect; val c = classicFaces ?: return@LaunchedEffect; val b = bitmap ?: return@LaunchedEffect
+        val open = if (hasFaceModel && useClassic && spotCount > 1) FaceFinders.unconfirmed(c, m, spotCount, prefs.classicMin) else emptyList()
+        if (open.isEmpty()) { cropFaces = emptyList(); return@LaunchedEffect }
+        cropFaces = null
+        cropFaces = withContext(Dispatchers.IO) {
+            runCatching { modelStore.detector(modelStore.faceFile).use { det -> open.flatMap { f -> det.detectAround(b, f, prefs.faceConf) } } }.getOrDefault(emptyList())
+                .filter { it.kpts.size >= 5 && FaceGeometry.fit(it.kpts[0], it.kpts.subList(1, 5)) != null }
+                .map { FoundFace(it.kpts[0], it.kpts.subList(1, 5), it.conf) }
+        }
+    }
     // Both finders are through (or the face type changed): take what they propose. A marking begun by hand, a
     // proposal the user corrected, or the arrow step already open wins: then nothing is laid over it.
-    LaunchedEffect(modelFaces, classicFaces, spotCount) {
-        val m = modelFaces ?: return@LaunchedEffect; val c = classicFaces ?: return@LaunchedEffect
+    LaunchedEffect(modelFaces, classicFaces, cropFaces, spotCount) {
+        val c = classicFaces ?: return@LaunchedEffect
+        val m = (modelFaces ?: return@LaunchedEffect) + (cropFaces ?: return@LaunchedEffect)
         if (!hasFaceModel && !useClassic) return@LaunchedEffect
         val untouched = step == 1 && !faceEdited && faces.all { it.source != FaceFinders.USER || (it.center == null && it.edge.isEmpty()) }
         if (!untouched) return@LaunchedEffect
@@ -242,7 +259,7 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
     // back to check. When the two finders did not agree, the face step stays open and asks for a look.
     var autoJumped by remember { mutableStateOf(false) }
     LaunchedEffect(faces, allFaces, faceCheck) {
-        if (modelFaces != null && classicFaces != null && faces.all { it.source != FaceFinders.USER } && allFaces && !faceCheck && step == 1 && !skipFace && !autoJumped) { autoJumped = true; goToArrows(); vm.toast(if (spotCount > 1) tr("Spots found. Tap Face to check or adjust them.") else tr("Face found. Tap Face to check or adjust it.")) }
+        if (modelFaces != null && classicFaces != null && cropFaces != null && faces.all { it.source != FaceFinders.USER } && allFaces && !faceCheck && step == 1 && !skipFace && !autoJumped) { autoJumped = true; goToArrows(); vm.toast(if (spotCount > 1) tr("Spots found. Tap Face to check or adjust them.") else tr("Face found. Tap Face to check or adjust it.")) }
     }
     // Fit the image into the container once both are known. The container changes height whenever the
     // panel below grows or shrinks (hints, ring chips): then the view only shifts to keep its centre,

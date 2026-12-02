@@ -190,6 +190,28 @@ class FaceFinderTest {
         assertEquals(listOf(FaceFinders.BOTH, FaceFinders.CLASSIC, FaceFinders.BOTH), c.faces.map { it.source }); assertTrue(c.check)
     }
 
+    @Test fun spotsTheModelMissedAreShownToItOneByOne() {
+        val spots = listOf(circle(400.0, 300.0, 100.0, 0.9), circle(400.0, 520.0, 100.0, 0.85), circle(400.0, 740.0, 100.0, 0.8), circle(900.0, 500.0, 60.0, 0.3))
+        // the model saw only the top spot in the whole picture: the other two good finds are still open
+        val open = FaceFinders.unconfirmed(spots, listOf(circle(402.0, 298.0, 101.0, 0.94)), 3, 0.6)
+        assertEquals(listOf(520.0, 740.0), open.map { it.center.y })
+        assertTrue(FaceFinders.unconfirmed(spots, spots.take(3), 3, 0.6).isEmpty())
+        // the cut-out: the spot in the middle of the model's picture, at a fixed share of it, and back again
+        val f = spots[1]; val lb = FaceCrop.letterbox(f, 800)
+        assertEquals(800 / (2 * FaceCrop.FRAME * 100.0), lb.scale, 1e-9)
+        val back = lb.toImage(400.0, 400.0)
+        assertEquals(400.0, back.x, 1e-9); assertEquals(520.0, back.y, 1e-9)
+        val edge = lb.toImage(400.0 + 100.0 * lb.scale, 400.0)          // the blue edge to the right of the centre
+        assertEquals(500.0, edge.x, 1e-9)
+        assertEquals(listOf(280, 400, 520, 640), FaceCrop.source(f, 2000, 2000).toList())
+        // a spot at the picture's edge: the cut-out stays inside
+        assertEquals(listOf(0, 0, 150, 170), FaceCrop.source(circle(30.0, 50.0, 100.0, 0.9), 2000, 2000).toList())
+        // confirmed that way, all three count as found by both
+        val seen = open.map { circle(it.center.x + 3, it.center.y - 2, 97.0, 0.9) }
+        val c = FaceFinders.choose(spots, listOf(circle(402.0, 298.0, 101.0, 0.94)) + seen, 3, 0.6)
+        assertEquals(listOf(FaceFinders.BOTH, FaceFinders.BOTH, FaceFinders.BOTH), c.faces.map { it.source }); assertFalse(c.check)
+    }
+
     @Test fun whatTrainsTheFaceFinder() {
         val u = FaceFinders.USER; val c = FaceFinders.CLASSIC; val m = FaceFinders.MODEL; val b = FaceFinders.BOTH
         assertTrue(FaceFinders.trainsFace(listOf(u), edited = false, checkAsked = false))          // marked by hand

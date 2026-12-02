@@ -416,6 +416,13 @@ object FaceFinders {
         return FaceChoice(taken, check = classic != null && model != null && taken.any { it.source == CLASSIC })
     }
 
+    /**
+     * The classical finds (the best [spots] of at least [classicMin]) that no face of the model confirms yet:
+     * these are worth showing to the model once more, each on its own (see [FaceCrop]).
+     */
+    fun unconfirmed(classic: List<FoundFace>, model: List<FoundFace>, spots: Int, classicMin: Double): List<FoundFace> =
+        classic.filter { it.score >= classicMin }.sortedByDescending { it.score }.take(spots).filter { c -> model.none { agree(c, it) } }
+
     /** The word for the record: the one source of all faces, or "mixed"; "-adjusted" once the user moved a point of a proposal. */
     fun sourceLabel(sources: List<String>, edited: Boolean): String? {
         if (sources.isEmpty()) return null
@@ -433,5 +440,31 @@ object FaceFinders {
         if (edited || sources.all { it == USER }) return true
         if (sources.any { it == MODEL }) return false
         return !checkAsked
+    }
+}
+
+/**
+ * One found face alone in front of the AI finder. A model that learnt from photos of a single face takes
+ * only one of the three spots of a spot face for a face (measured: always the top one, the others with 2 %
+ * confidence). Shown one spot at a time it confirms each of them: the square around the spot, nothing of its
+ * neighbours, set into a grey picture at the size a face usually has in a photo.
+ */
+object FaceCrop {
+    /** Half the side of the cut-out, in units of the face's radius: the spot and a little paper, not the next spot. */
+    const val TIGHT = 1.2
+    /** Half the side of the picture the model gets, in the same units: the face then fills the share it does in a usual photo. */
+    const val FRAME = 3.5
+
+    /** How the cut-out sits in the model's square input: image pixel p lands at p * scale + pad. */
+    fun letterbox(face: FoundFace, inputSize: Int): Letterbox {
+        val scale = inputSize / (2 * FRAME * face.radius)
+        return Letterbox(scale, inputSize / 2.0 - face.center.x * scale, inputSize / 2.0 - face.center.y * scale, inputSize)
+    }
+
+    /** The part of the photo to show, [left, top, right, bottom] in image pixels, kept inside the photo. */
+    fun source(face: FoundFace, imageW: Int, imageH: Int): IntArray {
+        val r = TIGHT * face.radius
+        return intArrayOf(max(0, (face.center.x - r).toInt()), max(0, (face.center.y - r).toInt()),
+            min(imageW, ceil(face.center.x + r).toInt()), min(imageH, ceil(face.center.y + r).toInt()))
     }
 }
