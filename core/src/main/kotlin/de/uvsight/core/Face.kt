@@ -172,7 +172,8 @@ class FaceGeometry private constructor(
             return doubleArrayOf(c * c * r1 + s * s * r2, c * s * (r1 - r2), s * s * r1 + c * c * r2, ratio)
         }
 
-        private fun solve(a0: Array<DoubleArray>, b0: DoubleArray): DoubleArray? {
+        /** Solves the linear system a x = b; null if it has no unique solution. */
+        internal fun solve(a0: Array<DoubleArray>, b0: DoubleArray): DoubleArray? {
             val n = b0.size
             val a = Array(n) { a0[it].copyOf() }; val b = b0.copyOf()
             for (c in 0 until n) {
@@ -245,9 +246,12 @@ data class ArrowMark(
     val spot: Int? = null,                   // on a spot face: which of the marked spots (0-based) scored this arrow
 )
 
-/** One marked face (or one spot of a spot face) as stored: centre, tapped edge points and the fitted ellipse, in upright image pixels. */
+/**
+ * One marked face (or one spot of a spot face) as stored: centre, edge points and the fitted ellipse, in upright image pixels.
+ * [source] says who placed the marking ("user", "classic", "model", "both"); [quality] is the classical finder's quality for it, if it found it.
+ */
 @Serializable
-data class FaceMarkRec(val center: List<Double>, val edge: List<List<Double>>, val conic: List<Double>?)
+data class FaceMarkRec(val center: List<Double>, val edge: List<List<Double>>, val conic: List<Double>?, val source: String? = null, val quality: Double? = null)
 
 /** Everything about one scored photo, saved as a training example. */
 @Serializable
@@ -267,8 +271,8 @@ data class PhotoRecord(
     val distM: Int,
     val sessionKey: String?,
     val endN: Int?,
-    val environment: String,                 // "outdoor" / "indoor"
-    val light: Int? = null,                  // the sight's light reading (%) when the photo was scored, if connected
+    val environment: String? = null,         // "outdoor" / "indoor": only in records of older apps, which had a switch for it
+    val light: Int? = null,                  // the sight's light sensor reading (0 dark .. 4095 bright), asked for when the photo was opened; null without a sight
     val exif: Map<String, String>,
     val device: String,
     val app: String,
@@ -276,10 +280,13 @@ data class PhotoRecord(
     val model: String? = null,               // detection model that proposed marks, if any
     val modelConf: Double? = null,           // confidence threshold used
     val shots: List<ShotInfo>? = null,       // the sight's shots of this end, as received
-    val faceSource: String? = null,          // "user" (tapped), "restored" (taken over from the last photo) or "model" (proposed by the face finder)
-    val faceModel: String? = null,           // face finder that proposed the marking, if any
+    val faceSource: String? = null,          // who placed the face marking: "user" (tapped), "classic" (the classical finder), "model" (the AI finder),
+                                             // "both" (the two agreed), "mixed" (spots from different sources); "-adjusted" when a point was then moved by hand
+    val faceModel: String? = null,           // AI face finder that proposed or confirmed the marking, if any
+    val faceQuality: Double? = null,         // the classical finder's quality of the (first) face, if it found it
+    val faceCheck: Boolean? = null,          // the finders did not agree and the app asked to check the marking
     val trainArrows: Boolean? = null,        // the arrows were marked by hand: use this photo to train the arrow detector
-    val trainFace: Boolean? = null,          // the face was marked by hand (or taken over): use this photo to train the face finder
+    val trainFace: Boolean? = null,          // use this photo to train the AI face finder: marked or corrected by hand, or found by the classical finder without a doubt
     val spots: List<FaceMarkRec>? = null,    // a spot face: every marked spot, top to bottom (the first one is also in center/edge/conic)
     val innerTen: Boolean? = null,           // the rings were worked out with the compound rule (only the inner ring scores 10)
 ) {

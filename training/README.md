@@ -6,7 +6,7 @@ The app collects training data when *Settings → Photo scoring → Collect trai
 
 The export ZIP holds `images/<id>.jpg`, `records/<id>.json` (one per photo, see `PhotoRecord` in `core`) and `coco.json`, a COCO keypoint file over everything (category `arrow` with the keypoint `entry`, category `face` with the centre and the tapped edge points). Pixel coordinates refer to the **upright** image, i.e. after the EXIF orientation is applied; `rotation` in the record says by how much the camera file was turned.
 
-Useful fields per arrow: `ring` (confirmed), `ringAuto` (what the app computed), `moved`, `tool` (`stylus`/`finger`), `mmX`/`mmY` (millimetres from the face centre). Per photo: face type, environment, sight shot count, distance, exposure data and device.
+Useful fields per arrow: `ring` (confirmed), `ringAuto` (what the app computed), `moved`, `tool` (`stylus`/`finger`), `mmX`/`mmY` (millimetres from the face centre). Per photo: face type, the sight's light sensor reading (`light`, 0 dark to 4095 bright, empty without a sight; records of older apps carry `environment`, outdoor or indoor, from a switch that is gone), who placed the face marking (`faceSource`: you, the classical finder, the AI finder or both), sight shot count, distance, exposure data and device.
 
 ## Training in the browser (Linux, Chromium, local GPU)
 
@@ -63,7 +63,7 @@ Training on an ARM64 board or server with NVIDIA cards works with the normal PyP
 
 The export goes through Ultralytics' LiteRT path (`format=litert`, `quantize=int8`) where available and falls back to the older `format=tflite`, `int8=True` on older versions. LiteRT exports keep the PyTorch input layout `[1, 3, N, N]`; the app takes both layouts.
 
-Start with about 50 ends; expect usable results from roughly 150 to 200 ends spread over both environments. `prepare_dataset.py` splits by session so all ends of one session land on the same side.
+Start with about 50 ends; expect usable results from roughly 150 to 200 ends spread over the light you shoot in (hall, daylight, dusk). `prepare_dataset.py` splits by session so all ends of one session land on the same side.
 
 ## Small devices
 

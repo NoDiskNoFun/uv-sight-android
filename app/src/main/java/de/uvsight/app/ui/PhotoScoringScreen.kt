@@ -69,8 +69,11 @@ import de.uvsight.app.SightViewModel
 import de.uvsight.app.TrainingStore
 import de.uvsight.core.APP_VERSION
 import de.uvsight.core.ArrowMark
+import de.uvsight.core.ClassicFaceFinder
+import de.uvsight.core.FaceFinders
 import de.uvsight.core.FaceGeometry
 import de.uvsight.core.FaceType
+import de.uvsight.core.FoundFace
 import de.uvsight.core.Hit
 import de.uvsight.core.PhotoRecord
 import de.uvsight.core.Pt
@@ -86,8 +89,12 @@ import kotlin.math.max
 import kotlin.math.min
 import de.uvsight.core.tr
 
-/** One face of the photo (or one spot of a spot face): its tapped centre and edge points (display-bitmap pixels). */
-private data class FaceMark(val center: Offset? = null, val edge: List<Offset> = emptyList()) {
+/**
+ * One face of the photo (or one spot of a spot face): its centre and edge points (display-bitmap pixels).
+ * [source] says who placed it: the user, the classical finder, the AI finder, or both finders in agreement;
+ * [quality] is the classical finder's quality when it found the face.
+ */
+private data class FaceMark(val center: Offset? = null, val edge: List<Offset> = emptyList(), val source: String = FaceFinders.USER, val quality: Double? = null) {
     val geometry: FaceGeometry? get() = center?.takeIf { edge.size >= 4 }?.let { c -> FaceGeometry.fit(Pt(c.x.toDouble(), c.y.toDouble()), edge.map { Pt(it.x.toDouble(), it.y.toDouble()) }) }
 }
 
@@ -115,8 +122,10 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
     var rotation by remember { mutableIntStateOf(0) }
     var step by remember { mutableIntStateOf(1) }
     var faceType by remember { mutableStateOf(runCatching { FaceType.valueOf(prefs.face) }.getOrDefault(FaceType.WA40)) }
-    // the sight's light sensor tells indoor (artificial light, "dark" for the sensor) from outdoor; else the last choice
-    var environment by remember { mutableStateOf(state.status?.takeIf { state.conn == de.uvsight.core.ConnState.CONNECTED }?.let { if (it.dark) "indoor" else "outdoor" } ?: prefs.environment) }
+    // The sight's light reading goes into the training record. It is asked for now: the value the app has may be
+    // hours old. Only a status that arrived after this request counts.
+    val statusAtOpen = remember { state.status }
+    LaunchedEffect(Unit) { ctl.requestStatus() }
     // The faces of the photo: one, or the three spots of a spot face, marked one after the other; faceIdx is the one being marked.
     var faces by remember { mutableStateOf(listOf(FaceMark())) }
     var faceIdx by remember { mutableIntStateOf(0) }
@@ -128,8 +137,8 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
     // a change of face type between a spot face and a single face drops the spots beyond the count
     LaunchedEffect(spotCount) { if (faces.size > spotCount) { faces = faces.take(spotCount); faceIdx = minOf(faceIdx, spotCount - 1) } }
     var skipFace by remember { mutableStateOf(false) }
-    var faceFromModel by remember { mutableStateOf(false) }  // marking proposed by the face finder
-    var faceEdited by remember { mutableStateOf(false) }     // ... and a point of it dragged by hand: counts as hand-marked
+    var faceCheck by remember { mutableStateOf(false) }      // the two finders did not agree: the user is asked to look before going on
+    var faceEdited by remember { mutableStateOf(false) }     // a point of a proposed marking dragged by hand: counts as hand-marked
     var arrowsEdited by remember { mutableStateOf(false) }   // a mark added, moved, re-ringed or deleted by hand after the proposals
     var marks by remember { mutableStateOf(listOf<Mark>()) }
     var selected by remember { mutableStateOf<Int?>(null) }
@@ -142,8 +151,13 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
     val modelInfo = remember { modelStore.info() }
     val hasArrowModel = remember { modelStore.hasArrows && prefs.useArrowModel }
     val hasFaceModel = remember { modelStore.hasFace && prefs.useFaceModel }
+    val useClassic = remember { prefs.useClassicFace }
     var detections by remember { mutableStateOf<List<de.uvsight.core.Detection>?>(null) }   // arrow proposals, null until the model ran
-    var faceLooked by remember { mutableStateOf(!hasFaceModel) }                             // the face finder has run (or there is none)
+    // What the two face finders found, null while one is still looking. The AI finder's faces do not depend on the
+    // face type; the classical finder looks again when the type changes between a full face and a spot face.
+    var modelFaces by remember { mutableStateOf<List<FoundFace>?>(if (hasFaceModel) null else emptyList()) }
+    var classicFaces by remember { mutableStateOf<List<FoundFace>?>(if (useClassic) null else emptyList()) }
+    val faceLooked = modelFaces != null && classicFaces != null                              // the finders have run (or there are none)
     var manualShot by remember { mutableStateOf(mapOf<Int, Int>()) }   // mark index -> shot index the user set by hand
     val endShots = state.endShots
     LaunchedEffect(step) { if (step == 2) ctl.requestShots() }
@@ -178,38 +192,57 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
             val fw = if (exifRot % 180 == 0) bounds.outWidth else bounds.outHeight
             val fh = if (exifRot % 180 == 0) bounds.outHeight else bounds.outWidth
             rotation = exifRot; fullSize = IntSize(fw, fh); bitmap = upright
-            // The face finder proposes the centre and four edge points; without it (or when it finds
-            // nothing) the face is marked by hand. (Taking over the last photo's marking was tried and dropped: it confused more than it helped.)
+            // The AI face finder, if there is one: every face above its confidence threshold is kept, and which of
+            // them are taken is decided below, together with the classical finder and for the face type chosen.
             if (hasFaceModel) {
-                // the best face, or on a spot face up to three, top to bottom
-                val found = runCatching { modelStore.detector(modelStore.faceFile).use { it.detect(upright, prefs.faceConf) } }.getOrNull()
+                modelFaces = runCatching { modelStore.detector(modelStore.faceFile).use { it.detect(upright, prefs.faceConf) } }.getOrNull()
                     ?.filter { it.kpts.size >= 5 && FaceGeometry.fit(it.kpts[0], it.kpts.subList(1, 5)) != null }
-                    ?.sortedByDescending { it.conf }?.take(spotCount)?.sortedBy { it.kpts[0].y } ?: emptyList()
-                // The finder takes a while with a large model. A marking begun by hand in the meantime, or the
-                // arrow step already open, wins: the finder's faces are then dropped, not laid over the user's.
-                val untouched = faces.all { it.center == null && it.edge.isEmpty() } && step == 1
-                if (found.isNotEmpty() && untouched) {
-                    val fm = found.map { d -> FaceMark(Offset(d.kpts[0].x.toFloat(), d.kpts[0].y.toFloat()), d.kpts.subList(1, 5).map { Offset(it.x.toFloat(), it.y.toFloat()) }) }
-                    faces = if (fm.size < spotCount) fm + FaceMark() else fm
-                    faceIdx = minOf(fm.size, spotCount - 1)     // the spots the finder missed are marked by hand
-                    faceFromModel = true
-                }
-                faceLooked = true
+                    ?.map { FoundFace(it.kpts[0], it.kpts.subList(1, 5), it.conf) } ?: emptyList()
             }
         }
     }
+    // The classical finder works from the colours. What it expects inside the blue depends on the kind of face
+    // (a spot has one blue ring, a full face two), so it looks again when the kind changes.
+    val faceKind = faceType.edgeRings * 10 + faceType.spots
+    LaunchedEffect(bitmap, faceKind) {
+        val b = bitmap ?: return@LaunchedEffect
+        if (!useClassic) return@LaunchedEffect
+        classicFaces = null
+        val type = faceType
+        classicFaces = withContext(Dispatchers.Default) {
+            runCatching { val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); ClassicFaceFinder.find(px, b.width, b.height, type, prefs.classicMin) }.getOrDefault(emptyList())
+        }
+    }
+    // Both finders are through (or the face type changed): take what they propose. A marking begun by hand, a
+    // proposal the user corrected, or the arrow step already open wins: then nothing is laid over it.
+    LaunchedEffect(modelFaces, classicFaces, spotCount) {
+        val m = modelFaces ?: return@LaunchedEffect; val c = classicFaces ?: return@LaunchedEffect
+        if (!hasFaceModel && !useClassic) return@LaunchedEffect
+        val untouched = step == 1 && !faceEdited && faces.all { it.source != FaceFinders.USER || (it.center == null && it.edge.isEmpty()) }
+        if (!untouched) return@LaunchedEffect
+        val choice = FaceFinders.choose(c.takeIf { useClassic }, m.takeIf { hasFaceModel }, spotCount, prefs.classicMin)
+        val fm = choice.faces.map { p -> FaceMark(Offset(p.center.x.toFloat(), p.center.y.toFloat()), p.edge.map { Offset(it.x.toFloat(), it.y.toFloat()) }, p.source,
+            if (p.source != FaceFinders.MODEL) p.score else null) }
+        faces = if (fm.size < spotCount) fm + FaceMark() else fm
+        faceCheck = choice.check
+        // asked to check: start at the first face; else the spots the finders missed are marked by hand
+        faceIdx = if (choice.check) 0 else minOf(fm.size, spotCount - 1)
+    }
     /** On to the arrows; the first face's marking is kept for the next photo, as fractions of the image. */
     fun goToArrows() {
+        // spots are kept top to bottom, whatever order they were found or marked in
+        if (spotCount > 1 && faces.all { it.center != null }) faces = faces.sortedBy { it.center!!.y }
         val b = bitmap; val f = faces.firstOrNull(); val c = f?.center
         val fm = if (b != null && c != null) listOf(c.x / b.width.toDouble(), c.y / b.height.toDouble()) + f.edge.flatMap { listOf(it.x / b.width.toDouble(), it.y / b.height.toDouble()) } else prefs.faceMarks
-        ctl.setPhotoPrefs(prefs.copy(face = faceType.name, environment = environment, faceMarks = fm)); step = 2
+        ctl.setPhotoPrefs(prefs.copy(face = faceType.name, faceMarks = fm)); step = 2
     }
     /** Next in the face step: the next spot of a spot face, or on to the arrows. */
     fun nextFace() { if (faceIdx < spotCount - 1) { faceIdx++; if (faces.size <= faceIdx) faces = faces + FaceMark() } else goToArrows() }
-    // Faces the model found go straight on to the arrows (once); the rings stay on the photo and Face leads back to check.
+    // Faces the finders are sure of go straight on to the arrows (once); the rings stay on the photo and Face leads
+    // back to check. When the two finders did not agree, the face step stays open and asks for a look.
     var autoJumped by remember { mutableStateOf(false) }
-    LaunchedEffect(faceFromModel, allFaces) {
-        if (faceFromModel && allFaces && step == 1 && !skipFace && !autoJumped) { autoJumped = true; goToArrows(); vm.toast(if (spotCount > 1) tr("Spots found by the model. Tap Face to check or adjust them.") else tr("Face found by the model. Tap Face to check or adjust it.")) }
+    LaunchedEffect(faces, allFaces, faceCheck) {
+        if (modelFaces != null && classicFaces != null && faces.all { it.source != FaceFinders.USER } && allFaces && !faceCheck && step == 1 && !skipFace && !autoJumped) { autoJumped = true; goToArrows(); vm.toast(if (spotCount > 1) tr("Spots found. Tap Face to check or adjust them.") else tr("Face found. Tap Face to check or adjust it.")) }
     }
     // Fit the image into the container once both are known. The container changes height whenever the
     // panel below grows or shrinks (hints, ring chips): then the view only shifts to keep its centre,
@@ -424,16 +457,13 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     for (f in FaceType.values()) { FilterChip(selected = faceType == f, onClick = { faceType = f }, label = { Text(tr(f.label)) }, modifier = Modifier.padding(end = 6.dp)) }
                 }
-                Row {
-                    FilterChip(selected = environment == "outdoor", onClick = { environment = "outdoor" }, label = { Text(tr("Outdoor")) }, modifier = Modifier.padding(end = 6.dp))
-                    FilterChip(selected = environment == "indoor", onClick = { environment = "indoor" }, label = { Text(tr("Indoor")) })
-                }
                 val f = curFace()
                 val last = faceIdx >= spotCount - 1
                 val spotWord = if (spotCount > 1) tr("spot") else tr("face")
                 Text(when {
                     !faceLooked && f.center == null -> tr("Looking for the face… Tap its centre to mark it yourself; the finder's result is then ignored.")
-                    faceFromModel && geometry != null -> tr("{face} found by the model. Drag a point to adjust, or Clear to mark anew.", "face" to spotWord.replaceFirstChar { it.uppercase() })
+                    faceCheck && f.source == FaceFinders.CLASSIC && geometry != null -> tr("Please check this {face}: the AI face finder did not confirm it. Drag a point to adjust, Clear to mark anew, or continue.", "face" to spotWord)
+                    f.source != FaceFinders.USER && geometry != null -> tr("{face} found automatically. Drag a point to adjust, or Clear to mark anew.", "face" to spotWord.replaceFirstChar { it.uppercase() })
                     f.center == null -> if (spotCount > 1) tr("Tap the centre of spot {n}, counting from the top.", "n" to faceIdx + 1) else tr("Tap the centre of the face.")
                     f.edge.size < 4 -> tr("Tap 4 points on the outer edge of the blue ring ({edge} of 4), best top, bottom, left and right.", "edge" to f.edge.size)
                     geometry == null && f.edge.size == 4 -> tr("The 4 points don't fit an ellipse around the centre. Add a 5th point on the blue edge (that also handles a photo taken from the side), or Undo.")
@@ -445,8 +475,10 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                 // the buttons wrap on a narrow screen; Next takes the rest of its line (a whole line of its own when wrapped)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Undo takes back the last point; on an empty spot it goes back to the spot before
-                    SecondaryButton(tr("Undo"), enabled = f.center != null || faceIdx > 0) { if (f.edge.isNotEmpty()) setEdge(f.edge.dropLast(1)) else if (f.center != null) setCenter(null) else faceIdx--; faceFromModel = false }
-                    SecondaryButton(tr("Clear"), enabled = f.center != null) { setCur(FaceMark()); faceFromModel = false }
+                    // a face changed with Undo or Clear is the user's from then on
+                    SecondaryButton(tr("Undo"), enabled = f.center != null || faceIdx > 0) {
+                        if (f.edge.isNotEmpty()) setCur(f.copy(edge = f.edge.dropLast(1), source = FaceFinders.USER, quality = null)) else if (f.center != null) setCur(FaceMark()) else faceIdx-- }
+                    SecondaryButton(tr("Clear"), enabled = f.center != null) { setCur(FaceMark()) }
                     SecondaryButton(tr("Skip face")) { skipFace = true; faces = listOf(FaceMark()); faceIdx = 0; step = 2 }
                     PrimaryButton(if (last) tr("Next") else tr("Next spot"), Modifier.weight(1f), enabled = geometry != null && (!last || allFaces)) { nextFace() }
                 }
@@ -502,7 +534,8 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                             val first = faces.firstOrNull()?.takeIf { it.center != null }
                             val recs = faces.mapIndexedNotNull { fi, f -> val c = f.center ?: return@mapIndexedNotNull null
                                 de.uvsight.core.FaceMarkRec(listOf(c.x * k, c.y * k), f.edge.map { listOf(it.x * k, it.y * k) },
-                                    geometries.getOrNull(fi)?.conic?.let { cc -> listOf(cc[0] / (k * k), cc[1] / (k * k), cc[2] / (k * k), cc[3] / k, cc[4] / k, cc[5]) }) }
+                                    geometries.getOrNull(fi)?.conic?.let { cc -> listOf(cc[0] / (k * k), cc[1] / (k * k), cc[2] / (k * k), cc[3] / k, cc[4] / k, cc[5]) }, f.source, f.quality) }
+                            val sources = faces.filter { it.center != null }.map { it.source }
                             val rec = PhotoRecord(
                                 id = id, image = "$id.jpg", width = fullSize.width, height = fullSize.height, rotation = rotation,
                                 face = faceType.name, faceDiameterMm = faceType.diameterMm, arrowMm = prefs.arrowMm,
@@ -517,15 +550,17 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                                         shot = sa?.shotOf?.getOrNull(i), shotConf = sa?.conf?.getOrNull(i), shotSrc = sa?.src?.getOrNull(i), spot = if (spotCount > 1) fo?.first else null)
                                 },
                                 sightShots = sightShots, distM = state.distM, sessionKey = state.currentSessionKey, endN = state.session?.takeIf { it.active }?.end,
-                                environment = environment, light = state.status?.takeIf { state.conn == de.uvsight.core.ConnState.CONNECTED }?.light, exif = exifMap, device = "${Build.MANUFACTURER} ${Build.MODEL}", app = APP_VERSION, timestamp = System.currentTimeMillis(),
+                                light = state.status?.takeIf { state.conn == de.uvsight.core.ConnState.CONNECTED && it !== statusAtOpen }?.light, exif = exifMap, device = "${Build.MANUFACTURER} ${Build.MODEL}", app = APP_VERSION, timestamp = System.currentTimeMillis(),
                                 model = if (marks.any { it.source == "model" }) modelInfo?.name else null, modelConf = if (marks.any { it.source == "model" }) prefs.modelConf else null,
                                 shots = endShots?.shots,
                                 // a part a model proposed counts as hand-marked once you corrected it (dragged a face point;
-                                // added, moved, re-ringed or deleted an arrow); accepted untouched, it stays the model's
-                                faceSource = if (first == null) null else if (faceFromModel) (if (faceEdited) "model-adjusted" else "model") else "user",
-                                faceModel = if (first != null && faceFromModel) modelInfo?.face?.name ?: modelInfo?.name else null,
+                                // added, moved, re-ringed or deleted an arrow); accepted untouched, it stays the model's.
+                                // A face the classical finder found without a doubt trains the AI finder as it is.
+                                faceSource = FaceFinders.sourceLabel(sources, faceEdited),
+                                faceModel = if (sources.any { it == FaceFinders.MODEL || it == FaceFinders.BOTH }) modelInfo?.face?.name ?: modelInfo?.name else null,
+                                faceQuality = first?.quality, faceCheck = if (faceCheck) true else null,
                                 trainArrows = marks.isNotEmpty() && (marks.none { it.source == "model" } || arrowsEdited),
-                                trainFace = first != null && (!faceFromModel || faceEdited),
+                                trainFace = FaceFinders.trainsFace(sources, faceEdited, faceCheck),
                                 innerTen = if (innerTen) true else null,
                             )
                             runCatching { TrainingStore(context).save(rec, file) }.onFailure { vm.toast(tr("Could not keep the photo: {message}", "message" to it.message), true) }

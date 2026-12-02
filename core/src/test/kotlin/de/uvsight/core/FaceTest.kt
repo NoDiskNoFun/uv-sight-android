@@ -77,8 +77,15 @@ class CocoTest {
             center = listOf(2000.0, 1500.0), edge = listOf(listOf(2600.0, 1500.0), listOf(2000.0, 2100.0), listOf(1400.0, 1500.0), listOf(2000.0, 900.0), listOf(2424.0, 1924.0)),
             conic = FaceGeometry.fit(Pt(2000.0, 1500.0), listOf(Pt(2600.0, 1500.0), Pt(2000.0, 2100.0), Pt(1400.0, 1500.0), Pt(2000.0, 900.0), Pt(2424.0, 1924.0)))!!.conic.toList(),
             arrows = listOf(ArrowMark(2050.0, 1520.0, 0.08, 0.03, 10.0, -4.0, Scoring.X, Scoring.X, "stylus", false)),
-            sightShots = 1, distM = 18, sessionKey = "1-2", endN = 3, environment = "indoor", exif = mapOf("ISO" to "400"), device = "test", app = "1.0", timestamp = 1L)
+            sightShots = 1, distM = 18, sessionKey = "1-2", endN = 3, light = 2599, exif = mapOf("ISO" to "400"), device = "test", app = "1.0", timestamp = 1L)
         val json = Coco.build(listOf(rec))
+        // the light reading goes along; the indoor/outdoor word only for records of older apps that still carry it
+        assertTrue(json.contains("\"uv_light\":2599") && !json.contains("uv_environment"))
+        assertTrue(Coco.build(listOf(rec.copy(environment = "indoor", light = null))).let { it.contains("\"uv_environment\":\"indoor\"") && !it.contains("uv_light") })
+        // a record of an older app (with the switch, without the newer fields) still reads
+        val old = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(PhotoRecord.serializer(),
+            """{"id":"o","image":"o.jpg","width":10,"height":10,"rotation":0,"face":"WA40","faceDiameterMm":400,"arrowMm":6.0,"center":null,"edge":[],"conic":null,"arrows":[],"sightShots":null,"distM":18,"sessionKey":null,"endN":null,"environment":"outdoor","exif":{},"device":"d","app":"1","timestamp":1}""")
+        assertEquals("outdoor", old.environment); assertEquals(null, old.light); assertEquals(null, old.faceQuality)
         assertTrue(json.contains("\"category_id\":1") && json.contains("\"category_id\":2"))
         assertTrue(json.contains("\"file_name\":\"a.jpg\""))
         val b = Coco.ellipseBounds(rec.conic)!!

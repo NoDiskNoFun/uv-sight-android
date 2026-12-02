@@ -258,15 +258,16 @@ data class PhotoPrefs(
     val face: String = "WA40",           // FaceType name used last
     val arrowMm: Double = 6.0,           // shaft diameter for the line-cutter rule
     val collect: Boolean = false,        // keep photos and marks as training data
-    val environment: String = "outdoor", // "outdoor" / "indoor", remembered choice
     val modelConf: Double = 0.4,         // confidence threshold of the arrow detector
-    val faceConf: Double = 0.3,          // confidence threshold of the face finder (its best face above it is taken)
+    val faceConf: Double = 0.3,          // confidence threshold of the AI face finder (its best face above it is taken)
     val faceMarks: List<Double>? = null, // last face marking as image fractions: [cx, cy, e1x, e1y, ...], reused on the next photo
     val source: String = "camera",       // where Score from photo gets the picture: "camera" or "gallery"
     val cameraApp: String = "",          // package of the camera app to use; "" = whatever the system picks
     val deleteGallery: Boolean = false,  // remove a picked gallery picture once the end is done
     val useArrowModel: Boolean = true,   // let the installed arrow detector propose the arrows
-    val useFaceModel: Boolean = true,    // let the installed face finder propose the face marking
+    val useFaceModel: Boolean = true,    // let the installed AI face finder propose the face marking
+    val useClassicFace: Boolean = true,  // let the classical face finder (colours, no model) propose the face marking
+    val classicMin: Double = 0.6,        // quality the classical finder's face needs to be proposed
 )
 
 /** The sight's aiming-range signal right now (mirrors the LED): warn = "low" / "high" / "", ok = aim fits. */

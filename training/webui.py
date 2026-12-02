@@ -667,7 +667,7 @@ def preview(run, index):
             "image": f"/files/{run}/dataset/images/{'val' if val else 'train'}/{rec['id']}.jpg",
             "marks": [{"x": a["px"], "y": a["py"], "ring": a["ring"], "source": a.get("source", "user")} for a in rec["arrows"]],
             "center": rec.get("center"), "edge": rec.get("edge") or [], "faces": [{"center": list(c), "edge": [list(p) for p in e]} for c, e in facegeom.faces_of_record(rec)],
-            "stats": per.get(rec["id"]), "face": rec["face"], "env": rec.get("environment"), "export": rec.get("_export")}
+            "stats": per.get(rec["id"]), "face": rec["face"], "env": rec.get("environment"), "light": rec.get("light"), "export": rec.get("_export")}
 
 
 # ----------------------------------------------------------------------------- http
@@ -749,7 +749,7 @@ const pe=e.per_export||{};const peTxt=Object.keys(pe).length>1?'<br><span class=
 return `<tr><td>${r.name}${r.mock?' <span class="muted">(mock)</span>':''}${peTxt}</td><td>${r.train_photos}+${r.val_photos}</td><td>${e.found}/${e.arrows}${e.recall!=null?` (${Math.round(e.recall*100)} %)`:''}</td><td>${e.false_alarms}</td><td>${e.mm_error_median!=null?e.mm_error_median+' mm median':fmt(e.px_error_mean)+' px'}</td><td>${e.ring_accuracy!=null?Math.round(e.ring_accuracy*100)+' %':'–'}</td><td>${face}</td><td>${agTxt}</td><td>${Math.round(r.duration_s/60)} min${r.parallel?'<br><span class="muted" style="font-size:.8rem">2 GPUs</span>':''}</td>
 <td>${r.model?`<a href="/files/${r.name}/model.zip" download="${r.name}.zip"><button>Download model (.zip)</button></a>`:''} <button class="sec" onclick="openPreview('${r.name}')">Preview</button></td></tr>`}).join('')+'</table>';}
 async function openPreview(run,idx=0){prevRun=run;const p=await api(`/api/preview?run=${encodeURIComponent(run)}&i=${idx}`);if(p.error){alert(p.error);return}prevIdx=p.index;
-$('prevcard').hidden=false;$('pinfo').textContent=`${run}: photo ${p.index+1} of ${p.count} · ${p.id} · ${p.face} · ${p.env||''}`+(p.export?` · from ${p.export}`:'')+(p.stats?` · marks ${p.stats.marks}, found ${p.stats.found}, false ${p.stats.false}`+(p.stats.face==null?'':p.stats.face?', face found':', face missed'):'');
+$('prevcard').hidden=false;$('pinfo').textContent=`${run}: photo ${p.index+1} of ${p.count} · ${p.id} · ${p.face}`+(p.light!=null?` · light ${p.light}`:p.env?` · ${p.env}`:'')+(p.export?` · from ${p.export}`:'')+(p.stats?` · marks ${p.stats.marks}, found ${p.stats.found}, false ${p.stats.false}`+(p.stats.face==null?'':p.stats.face?', face found':', face missed'):'');
 const img=new Image();img.onload=()=>{const c=$('pv');const k=Math.min(900/img.width,600/img.height);c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
 for(const f of (p.faces||[])){const c=f.center;g.strokeStyle='#F2C230';g.lineWidth=2;g.beginPath();g.moveTo(c[0]*k-8,c[1]*k);g.lineTo(c[0]*k+8,c[1]*k);g.moveTo(c[0]*k,c[1]*k-8);g.lineTo(c[0]*k,c[1]*k+8);g.stroke();
 for(const e of f.edge){g.strokeStyle='#5B93D6';g.lineWidth=2;g.beginPath();g.arc(e[0]*k,e[1]*k,6,0,7);g.stroke()}}

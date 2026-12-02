@@ -99,7 +99,8 @@ def face_label(r):
 
 
 def hand_marked(rec, part):
-    """True when the given part ("arrows" / "face") of the record was marked by hand, so it may train that model.
+    """True when the given part ("arrows" / "face") of the record may train that model: marked or corrected by hand,
+    or, for the face, found by the app's classical finder (by colours, no model) without a doubt.
     Records of newer apps say so (trainArrows / trainFace); older ones are judged by what proposed the marks."""
     if part == "arrows":
         v = rec.get("trainArrows")

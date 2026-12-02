@@ -24,7 +24,7 @@ object Coco {
             records.forEachIndexed { i, r ->
                 add(buildJsonObject {
                     put("id", i + 1); put("file_name", r.image); put("width", r.width); put("height", r.height)
-                    put("uv_face", r.face); put("uv_environment", r.environment); put("uv_device", r.device); put("uv_timestamp", r.timestamp)
+                    put("uv_face", r.face); r.environment?.let { put("uv_environment", it) }; r.light?.let { put("uv_light", it) }; put("uv_device", r.device); put("uv_timestamp", r.timestamp)
                     r.model?.let { put("uv_model", it) }
                 })
             }

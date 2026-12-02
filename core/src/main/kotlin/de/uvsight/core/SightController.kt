@@ -1125,6 +1125,8 @@ class SightController(
 
     // ---- shot matching ----
     /** Ask the sight for the shots of the open end (with its predictions for the given distance). */
+    /** Asks the sight for its status now (light reading, battery), e.g. when a photo is opened for scoring. */
+    fun requestStatus() { if (s.conn == ConnState.CONNECTED && s.confirm == null) send("status") }
     fun requestShots() { if (s.conn == ConnState.CONNECTED && s.session?.active == true) send("shot list" + (if (s.distM > 0) " ${s.distM}" else "")) }
     fun shotMatching(on: Boolean) { if (s.conn != ConnState.CONNECTED) { toast(tr("Connect to the sight first."), true); return }; send(if (on) "shot on" else "shot off") }
     fun shotReset(setupId: Int) { if (s.conn != ConnState.CONNECTED) { toast(tr("Connect to the sight first."), true); return }; send("shot reset $setupId") }

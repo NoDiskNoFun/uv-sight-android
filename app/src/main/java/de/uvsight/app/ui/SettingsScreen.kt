@@ -535,7 +535,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 val measure: suspend () -> de.uvsight.app.ModelInfo? = {
                     withContext(Dispatchers.IO) { runCatching { modelStore.measure { stage, done, total ->
                         val (kind, which) = stage.split(':').let { it[0] to it.getOrElse(1) { "" } }
-                        val model = if (which == "face") tr("the face finder") else tr("the arrow detector")
+                        val model = if (which == "face") tr("the AI face finder") else tr("the arrow detector")
                         val text = when (kind) {
                             "cpu" -> tr("Testing {model} on the CPU", "model" to model)
                             "compile" -> tr("Compiling the GPU shader cache for {model}", "model" to model)
@@ -575,9 +575,9 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                             listOfNotNull(
                                 tr("{name}, input {inputSize} px.", "name" to mi.name, "inputSize" to mi.inputSize),
                                 if (mi.arrows != null) tr("Arrows: found and marked for you; check and correct them.") else tr("Arrows: no model, mark them by hand."),
-                                if (mi.face != null) tr("Face: found and marked for you; check it with Face on the arrow step.") else tr("Face: no model, mark it by hand (the marking of the last photo is taken over)."),
+                                if (mi.face != null) tr("Face: found and marked for you; check it with Face on the arrow step.") else tr("Face: no AI model; the classical face finder looks for it, or you mark it by hand."),
                             ).joinToString(" ")
-                        } ?: tr("None. Score from photo works by hand; train the models with the trainer in training/ and import the ZIP it offers."), color = uv.muted, fontSize = 13.sp)
+                        } ?: tr("None. The classical face finder still looks for the face; the arrows you mark by hand. Train the models with the trainer in training/ and import the ZIP it offers."), color = uv.muted, fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                     SecondaryButton(tr("Import"), enabled = testing == null) { modelLauncher.launch(arrayOf("*/*")) }
@@ -617,16 +617,24 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                             colors = SliderDefaults.colors(thumbColor = uv.gold, activeTrackColor = uv.gold))
                     }
                 }
+                // The classical face finder needs no model: its switch and threshold are always there
+                SwitchRow(tr("Classical face finder"), tr("Finds the face by its colours, without a model. Off: the AI face finder decides alone, or you mark the face yourself."), ph.useClassicFace) { ctl.setPhotoPrefs(ph.copy(useClassicFace = it)) }
+                if (ph.useClassicFace) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    Text(tr("Face quality: {classicMin} %", "classicMin" to ((ph.classicMin * 100).roundToInt())), color = uv.muted, fontSize = 13.sp)
+                    Text(tr("How clearly the classical finder has to see the blue ring and the colours inside it before its face is proposed. Below this you mark the face by hand. Clear photos reach 80 % and more."), color = uv.muted, fontSize = 12.sp)
+                    Slider(value = ph.classicMin.toFloat(), onValueChange = { ctl.setPhotoPrefs(ph.copy(classicMin = (it * 20).roundToInt() / 20.0)) }, valueRange = 0.3f..0.95f,
+                        colors = SliderDefaults.colors(thumbColor = uv.gold, activeTrackColor = uv.gold))
+                }
                 if (modelInfo?.face != null) {
-                    SwitchRow(tr("Use the face finder"), tr("Off: you mark the face yourself and the photo trains the face finder."), ph.useFaceModel) { ctl.setPhotoPrefs(ph.copy(useFaceModel = it)) }
+                    SwitchRow(tr("AI face finder"), tr("Finds the face with the loaded model. With the classical finder also on, the two check each other: when they agree, the face is taken; when they don't, the app asks you to look."), ph.useFaceModel) { ctl.setPhotoPrefs(ph.copy(useFaceModel = it)) }
                     if (ph.useFaceModel) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                         Text(tr("Face confidence: {faceConf} %", "faceConf" to ((ph.faceConf * 100).roundToInt())), color = uv.muted, fontSize = 13.sp)
-                        Text(tr("Below this the face is not proposed and you mark it by hand. Lower accepts the finder's face on more photos, higher sends more photos to marking by hand."), color = uv.muted, fontSize = 12.sp)
+                        Text(tr("How sure the AI face finder has to be before its face counts. Lower accepts its face on more photos, higher on fewer."), color = uv.muted, fontSize = 12.sp)
                         Slider(value = ph.faceConf.toFloat(), onValueChange = { ctl.setPhotoPrefs(ph.copy(faceConf = (it * 20).roundToInt() / 20.0)) }, valueRange = 0.1f..0.9f,
                             colors = SliderDefaults.colors(thumbColor = uv.gold, activeTrackColor = uv.gold))
                     }
                 }
-                SwitchRow(tr("Collect training data"), tr("Keeps every scored photo with its marks on this phone, so the recognition models can be trained (again) later. Only what you marked or corrected by hand is used: with the face finder on, the photo trains the arrow detector; with the arrow detector on, the face finder; a proposal you accepted untouched trains nothing. Photos never leave the phone unless you export them."), ph.collect) { ctl.setPhotoPrefs(ph.copy(collect = it)) }
+                SwitchRow(tr("Collect training data"), tr("Keeps every scored photo with its marks on this phone, so the recognition models can be trained (again) later. What you marked or corrected by hand is used; a proposal of a model that you accepted untouched trains nothing. A face the classical finder found also trains the AI face finder, unless the app had to ask you to check it. Photos never leave the phone unless you export them."), ph.collect) { ctl.setPhotoPrefs(ph.copy(collect = it)) }
                 if (ph.collect || count > 0) {
                     HorizontalDivider(color = uv.line)
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
