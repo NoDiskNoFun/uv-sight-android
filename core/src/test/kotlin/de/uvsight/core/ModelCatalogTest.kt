@@ -43,6 +43,15 @@ class ModelCatalogTest {
         assertEquals(c.of("fast"), c.updateFor("fast", null))                            // category known, training time not: offer it
     }
 
+    @Test fun oneAccuracyForBothModels() {
+        val c = ModelCatalog.parse(text)
+        assertEquals(96, c.of("strong")!!.accuracy)       // arrows 138 of 151 (91.4 %) and face 26 of 26 (100 %): 95.7 %
+        assertEquals(79, c.of("fast")!!.accuracy)         // only the arrows were measured: 120 of 151
+        assertEquals(50, ModelAccuracy.percent(1, 2, null, 0))
+        assertEquals(75, ModelAccuracy.percent(null, null, 3, 4))
+        assertNull(ModelAccuracy.percent(null, 0, null, null))
+    }
+
     @Test fun aListOfANewerFormatOffersNothing() {
         assertTrue(ModelCatalog.parse(text.replace("\"format\": 1", "\"format\": 2")).models.isEmpty())
         assertTrue(ModelCatalog.parse("{}").models.isEmpty())

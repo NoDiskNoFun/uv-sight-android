@@ -183,7 +183,7 @@ fun UpdateRows(updates: UpdateManager, ctl: SightController, connected: Boolean,
  * counts the data the app asks first.
  */
 @Composable
-fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInfo?, previous: de.uvsight.app.ModelInfo?, enabled: Boolean,
+fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInfo?, previous: de.uvsight.app.ModelInfo?, enabled: Boolean, expert: Boolean,
                       toast: (String, Boolean) -> Unit, install: suspend (java.io.File, CatalogModel) -> Unit, usePrevious: () -> Unit) {
     val uv = LocalUv.current
     val status by updates.status.collectAsState()
@@ -225,9 +225,14 @@ fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInf
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(categoryLabel(m.category) + (if (newer) " · " + tr("newer than yours") else if (mine) " · " + tr("installed") else ""), color = uv.ink, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal)
-                Text(modelLine(m), color = uv.muted, fontSize = 13.sp)
+                // without expert settings one number: the accuracy of both models together
+                if (expert) Text(modelLine(m), color = uv.muted, fontSize = 13.sp)
+                else m.accuracy?.let { Text(tr("Accuracy {pct} %", "pct" to it), color = uv.muted, fontSize = 13.sp) }
+                if (newer && !expert) installed?.eval?.let { e -> de.uvsight.core.ModelAccuracy.percent(e.found, e.arrows, e.faceFound, e.facePhotos) }?.let {
+                    Text(tr("Yours: accuracy {pct} %", "pct" to it), color = uv.muted, fontSize = 13.sp)
+                }
                 // what the installed model of this category scored, to compare (its own validation photos, so only roughly)
-                if (newer) installed?.eval?.let { e ->
+                if (newer && expert) installed?.eval?.let { e ->
                     val yours = listOfNotNull(
                         if (e.found != null && e.arrows != null) tr("arrows found {found} of {arrows}", "found" to e.found, "arrows" to e.arrows) else null,
                         e.ringAccuracy?.let { tr("rings right {pct} %", "pct" to (it * 100).roundToInt()) }).joinToString(" · ")
@@ -252,7 +257,8 @@ fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInf
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(tr("Previous model"), color = uv.ink)
-                Text(listOfNotNull(p.category?.let { categoryLabel(it) }, p.name, p.trained?.let { tr("trained {date}", "date" to day(it)) }).joinToString(" · ") + ". " +
+                Text((if (expert) listOfNotNull(p.category?.let { categoryLabel(it) }, p.name, p.trained?.let { tr("trained {date}", "date" to day(it)) })
+                      else listOfNotNull(p.category?.let { categoryLabel(it) }, p.eval?.let { e -> de.uvsight.core.ModelAccuracy.percent(e.found, e.arrows, e.faceFound, e.facePhotos) }?.let { tr("accuracy {pct} %", "pct" to it) })).joinToString(" · ") + ". " +
                     tr("Kept on the phone in case the new one does worse."), color = uv.muted, fontSize = 13.sp)
             }
             Spacer(Modifier.width(8.dp))

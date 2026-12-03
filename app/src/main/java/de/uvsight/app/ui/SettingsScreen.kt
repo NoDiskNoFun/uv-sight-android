@@ -581,7 +581,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         Text(tr("Detection models"), color = uv.ink)
                         Text(modelInfo?.let { mi ->
                             listOfNotNull(
-                                tr("{name}, input {inputSize} px.", "name" to mi.name, "inputSize" to mi.inputSize),
+                                if (expert) tr("{name}, input {inputSize} px.", "name" to mi.name, "inputSize" to mi.inputSize) else null,
                                 if (mi.arrows != null) tr("Arrows: found and marked for you; check and correct them.") else tr("Arrows: no model, mark them by hand."),
                                 if (mi.face != null) tr("Face: found and marked for you; check it with Face on the arrow step.") else tr("Face: no AI model; the classical face finder looks for it, or you mark it by hand."),
                             ).joinToString(" ")
@@ -600,7 +600,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 }
                 // the models the project publishes: download, update, and back to the one installed before
                 val previousModel = remember(modelVersion) { modelStore.previousInfo() }
-                ModelDownloadRows(vm.updates, modelInfo, previousModel, enabled = testing == null, toast = { t, err -> vm.toast(t, err) },
+                ModelDownloadRows(vm.updates, modelInfo, previousModel, enabled = testing == null, expert = expert, toast = { t, err -> vm.toast(t, err) },
                     install = { file, m ->
                         // the downloaded ZIP goes the way of an imported one: checked, installed, then timed on this phone
                         val res = withContext(Dispatchers.IO) { runCatching { try { modelStore.import(file, m.file, m.sha256) } finally { file.delete() } } }
@@ -608,11 +608,15 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         if (res.isSuccess) {
                             val timed = measure()
                             modelVersion++
-                            if (timed != null) vm.toast(runLine(timed) ?: tr("Could not run the models."))
+                            if (timed != null && expert) vm.toast(runLine(timed) ?: tr("Could not run the models."))
                         }
                     },
                     usePrevious = { scope.launch { withContext(Dispatchers.IO) { modelStore.restorePrevious() }; modelVersion++; vm.toast(tr("The previous model is in use again.")) } })
-                modelInfo?.eval?.let { ev ->
+                // without expert settings one number for both models instead of the trainer's full evaluation
+                if (!expert) modelInfo?.eval?.let { ev -> de.uvsight.core.ModelAccuracy.percent(ev.found, ev.arrows, ev.faceFound, ev.facePhotos) }?.let { acc ->
+                    Text(tr("Accuracy: {pct} %", "pct" to acc), color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                }
+                if (expert) modelInfo?.eval?.let { ev ->
                     // what the trainer measured on its validation photos, the same numbers as in its results table
                     val pct = { v: Double? -> v?.let { "${(it * 100).roundToInt()} %" } ?: "–" }
                     val lines = listOfNotNull(
@@ -628,7 +632,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         if ((ev.valPhotos ?: 0) < 5) Text(tr("Few validation photos: these numbers say little yet."), color = uv.muted, fontSize = 12.sp)
                     }
                 }
-                modelInfo?.let { mi -> runLine(mi)?.let { Text(it, color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) } }
+                if (expert) modelInfo?.let { mi -> runLine(mi)?.let { Text(it, color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) } }
                 // Each model can be switched off on its own: that part is then marked by hand and counts as training data
                 // each model has its switch and, right under it, its confidence threshold
                 if (modelInfo?.arrows != null) {

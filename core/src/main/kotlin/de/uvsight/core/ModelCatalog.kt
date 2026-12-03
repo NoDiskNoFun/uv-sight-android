@@ -3,6 +3,21 @@ package de.uvsight.core
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
+
+/**
+ * The one number shown for the detection models without expert settings: the share of arrows the arrow detector
+ * found and the share of photos on which the face finder found the face, averaged (one of them alone when the other
+ * was not measured). Percent, rounded; null when neither was measured.
+ */
+object ModelAccuracy {
+    fun percent(arrowsFound: Int?, arrows: Int?, faceFound: Int?, facePhotos: Int?): Int? {
+        val parts = listOfNotNull(
+            if (arrows != null && arrows > 0 && arrowsFound != null) arrowsFound.toDouble() / arrows else null,
+            if (facePhotos != null && facePhotos > 0 && faceFound != null) faceFound.toDouble() / facePhotos else null)
+        return if (parts.isEmpty()) null else (parts.average() * 100).roundToInt()
+    }
+}
 
 /** What the trainer set for a published model: size n / s / m, the input size in pixels, int8 or fp32. */
 @Serializable
@@ -27,6 +42,8 @@ data class CatalogModel(
     val face: Boolean = true, val eval: CatalogEval? = null,
 ) {
     val trainedMs: Long? get() = trained?.let { (it * 1000).toLong() }
+    /** See [ModelAccuracy]. */
+    val accuracy: Int? get() = eval?.let { ModelAccuracy.percent(it.found, it.arrows, it.faceFound, it.facePhotos) }
 }
 
 /**
