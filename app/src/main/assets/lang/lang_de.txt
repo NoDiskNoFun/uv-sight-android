@@ -493,7 +493,6 @@ battery, power, Bluetooth = Akku, Strom, Bluetooth
 Battery = Akku
 Power and Bluetooth = Strom und Bluetooth
 Restore defaults = Standard wiederherstellen
-Factory reset = Werkseinstellungen
 Setups = Setups
 {n} more = {n} weitere
 One per arrow set or bow setting. Each learns its own arrow speed, so switching back needs no new learning. = Eins je Pfeilsatz oder Bogeneinstellung. Jedes lernt seine eigene Pfeilgeschwindigkeit, ein Wechsel zurück braucht kein neues Lernen.
@@ -617,6 +616,9 @@ For a phone that only serves the sight. On: the phone asks whether Nocked become
 Use the app = Die App nutzen
 Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not. = Ohne Visier: kein Bluetooth. Du tippst die Ringe ein oder wertest per Foto; Sitzungen, Verlauf, Tipps aus den Pfeilpositionen, Spielmodus und Trainingsdaten funktionieren, was nur ein Visier misst, nicht.
 With the Anchored sight: connection, sessions, settings and history. = Mit dem Anchored-Visier: Verbindung, Sitzungen, Einstellungen und Verlauf.
+Factory reset = Werkseinstellungen
+Erases everything the connected sight stored and starts it as a new sight. Everything on this phone is kept. = Löscht alles, was das verbundene Visier gespeichert hat, und startet es als neues Visier. Alles auf diesem Handy bleibt erhalten.
+Reset = Zurücksetzen
 Expert settings = Experteneinstellungen
 App {APPVERSION} = App {APPVERSION}
 . The sight stores {v} {v2} (room for about {capacity}). = . Das Visier speichert {v} {v2} (Platz für etwa {capacity}).

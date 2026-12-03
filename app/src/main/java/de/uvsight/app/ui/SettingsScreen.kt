@@ -401,7 +401,6 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SecondaryButton(tr("Restore defaults"), Modifier.weight(1f)) { askDefaults = true }
-                        SecondaryButton(tr("Factory reset"), Modifier.weight(1f), danger = true) { askFactory = true }
                     }
                 }
                 if (expert) Spacer(Modifier.height(14.dp))
@@ -792,6 +791,18 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 HorizontalDivider(color = uv.line)
                 SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
                     else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
+                // the factory reset is always here, not among the expert settings: it is what helps when nothing else does
+                if (!state.photoOnly) {
+                    HorizontalDivider(color = uv.line)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Factory reset"), color = uv.ink)
+                            Text(tr("Erases everything the connected sight stored and starts it as a new sight. Everything on this phone is kept."), color = uv.muted, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        SecondaryButton(tr("Reset"), danger = true, enabled = connected) { askFactory = true }
+                    }
+                }
                 SwitchRow(tr("Expert settings"), "", expert) { ctl.setExpert(it) }
                 val li = state.loginfo
                 Note(tr("App {APPVERSION}", "APPVERSION" to de.uvsight.app.BuildConfig.VERSION_NAME) + (state.hello?.let { ", firmware ${it.fw}" } ?: "") +

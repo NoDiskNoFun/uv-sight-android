@@ -496,7 +496,6 @@ battery, power, Bluetooth = battery, power, Bluetooth
 Battery = Battery
 Power and Bluetooth = Power and Bluetooth
 Restore defaults = Restore defaults
-Factory reset = Factory reset
 Setups = Setups
 {n} more = {n} more
 One per arrow set or bow setting. Each learns its own arrow speed, so switching back needs no new learning. = One per arrow set or bow setting. Each learns its own arrow speed, so switching back needs no new learning.
@@ -620,6 +619,9 @@ For a phone that only serves the sight. On: the phone asks whether Nocked become
 Use the app = Use the app
 Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not. = Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.
 With the Anchored sight: connection, sessions, settings and history. = With the Anchored sight: connection, sessions, settings and history.
+Factory reset = Factory reset
+Erases everything the connected sight stored and starts it as a new sight. Everything on this phone is kept. = Erases everything the connected sight stored and starts it as a new sight. Everything on this phone is kept.
+Reset = Reset
 Expert settings = Expert settings
 App {APPVERSION} = App {APPVERSION}
 . The sight stores {v} {v2} (room for about {capacity}). = . The sight stores {v} {v2} (room for about {capacity}).
