@@ -791,8 +791,9 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 HorizontalDivider(color = uv.line)
                 SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
                     else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
-                // the factory reset is always here, not among the expert settings: it is what helps when nothing else does
-                if (!state.photoOnly) {
+                // the factory reset is here, not among the expert settings: it is what helps when nothing else does.
+                // It resets the connected sight, so it shows while one is connected.
+                if (!state.photoOnly && connected) {
                     HorizontalDivider(color = uv.line)
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -800,7 +801,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                             Text(tr("Erases everything the connected sight stored and starts it as a new sight. Everything on this phone is kept."), color = uv.muted, fontSize = 13.sp)
                         }
                         Spacer(Modifier.width(8.dp))
-                        SecondaryButton(tr("Reset"), danger = true, enabled = connected) { askFactory = true }
+                        SecondaryButton(tr("Reset"), danger = true) { askFactory = true }
                     }
                 }
                 SwitchRow(tr("Expert settings"), "", expert) { ctl.setExpert(it) }

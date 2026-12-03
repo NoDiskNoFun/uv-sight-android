@@ -816,7 +816,6 @@ Update = Update
 Allow Nocked to install apps, then tap Update again. = Allow Nocked to install apps, then tap Update again.
 Firmware {version} is available for the sight = Firmware {version} is available for the sight
 Firmware {version} = Firmware {version}
-Connect the sight over Bluetooth first (Status tab). The update then goes over a USB-C cable between the sight and this phone; the app guides you step by step. = Connect the sight over Bluetooth first (Status tab). The update then goes over a USB-C cable between the sight and this phone; the app guides you step by step.
 The sight has {version}. The update goes over a USB-C cable between the sight and this phone; the app guides you step by step. = The sight has {version}. The update goes over a USB-C cable between the sight and this phone; the app guides you step by step.
 The sight already has this version. You can install it again if something is wrong with it. = The sight already has this version. You can install it again if something is wrong with it.
 Install = Install

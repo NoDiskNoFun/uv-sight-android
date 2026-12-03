@@ -154,18 +154,18 @@ fun UpdateRows(updates: UpdateManager, ctl: SightController, connected: Boolean,
             }
         }
     }
-    if (fw != null) {
+    // the firmware goes to the connected sight: its row shows while one is connected
+    if (fw != null && connected && sightFw != null) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (fwNew) tr("Firmware {version} is available for the sight", "version" to fw.firmware) else tr("Firmware {version}", "version" to fw.firmware), color = uv.ink)
                 Text(when {
-                    !connected || sightFw == null -> tr("Connect the sight over Bluetooth first (Status tab). The update then goes over a USB-C cable between the sight and this phone; the app guides you step by step.")
                     fwNew -> tr("The sight has {version}. The update goes over a USB-C cable between the sight and this phone; the app guides you step by step.", "version" to sightFw)
                     else -> tr("The sight already has this version. You can install it again if something is wrong with it.")
                 }, color = uv.muted, fontSize = 13.sp)
             }
             Spacer(Modifier.width(8.dp))
-            val ready = busy == null && connected && sightFw != null
+            val ready = busy == null
             if (fwNew) PrimaryButton(tr("Update"), gold = true, enabled = ready) { fwDialog = fw }
             else SecondaryButton(tr("Install"), enabled = ready) { fwDialog = fw }
         }
