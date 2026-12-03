@@ -103,7 +103,7 @@ fun FirmwareUpdateDialog(rel: FirmwareRelease, updates: UpdateManager, ctl: Sigh
 
 /** The update rows of the App and firmware card: last check, daily check, and the two update buttons. */
 @Composable
-fun UpdateRows(updates: UpdateManager, ctl: SightController, connected: Boolean, toast: (String, Boolean) -> Unit) {
+fun UpdateRows(updates: UpdateManager, ctl: SightController, connected: Boolean, expert: Boolean, toast: (String, Boolean) -> Unit) {
     val uv = LocalUv.current
     val status by updates.status.collectAsState()
     val busy by updates.busy.collectAsState()
@@ -136,7 +136,8 @@ fun UpdateRows(updates: UpdateManager, ctl: SightController, connected: Boolean,
             scope.launch { val r = updates.check(); checking = false; if (r.error != null) toast(r.error, true) }
         }
     }
-    SwitchRow(tr("Check daily"), tr("Once a day, while the app is open, it looks on GitHub for a newer app build and newer firmware and tells you with a notification. Nothing is installed by itself."), auto) { auto = it; updates.setAuto(it) }
+    // the daily check is an expert setting; hidden, it keeps working as it is set
+    if (expert) SwitchRow(tr("Check daily"), tr("Once a day, while the app is open, it looks on GitHub for a newer app build and newer firmware and tells you with a notification. Nothing is installed by itself."), auto) { auto = it; updates.setAuto(it) }
     if (appNew != null) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

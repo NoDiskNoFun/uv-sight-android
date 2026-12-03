@@ -433,7 +433,8 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             }
 
             // Sessions
-            if (!state.photoOnly) Collapsible(tr("Sessions"), (state.loginfo?.let { tr("{n} on the sight", "n" to it.count) + ", " } ?: "") + (if (state.autoCopy) tr("sync on") else tr("sync off"))) {
+            val expert = state.expert       // off: the settings for fine-tuning and troubleshooting are hidden (they keep their values)
+            if (!state.photoOnly && expert) Collapsible(tr("Sessions"), (state.loginfo?.let { tr("{n} on the sight", "n" to it.count) + ", " } ?: "") + (if (state.autoCopy) tr("sync on") else tr("sync off"))) {
                 SwitchRow(tr("Sync automatically"), if (state.autoCopy) tr("Keeps the sessions on this phone and on the sight up to date whenever they are connected.") else tr("Off: use Get from sight and Copy to sight in History."), state.autoCopy, first = true) { ctl.setAutoCopy(it) }
                 SwitchRow(tr("Show removed sessions"), tr("Sessions you removed from this phone appear greyed out in History, so you can bring them back."), state.showHidden) { ctl.setShowHidden(it) }
                 if (connected) {
@@ -448,7 +449,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            if (!state.photoOnly && expert) Spacer(Modifier.height(14.dp))
 
             // Photo scoring and training data (phone-side settings)
             Collapsible(tr("Photo scoring"), tr(runCatching { de.uvsight.core.FaceType.valueOf(state.photo.face) }.getOrDefault(de.uvsight.core.FaceType.WA40).label) + ", " + (if (state.photo.source == "gallery") tr("Gallery") else tr("Camera"))) {
@@ -483,14 +484,14 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         }.onFailure { vm.toast(tr("Could not open the Media management setting."), true) }
                     }
                     val readLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (!de.uvsight.app.GalleryDelete.canManage(context)) askManage() }
-                    SwitchRow(tr("Delete the gallery photo after scoring"), tr("The picked picture is removed from the gallery when the end is done (Done, or Save end). The copy kept as training data stays."), ph.deleteGallery) { on ->
+                    if (expert) SwitchRow(tr("Delete the gallery photo after scoring"), tr("The picked picture is removed from the gallery when the end is done (Done, or Save end). The copy kept as training data stays."), ph.deleteGallery) { on ->
                         ctl.setPhotoPrefs(ph.copy(deleteGallery = on))
                         if (on && android.os.Build.VERSION.SDK_INT >= 30) {
                             if (androidx.core.content.ContextCompat.checkSelfPermission(context, readPerm) != android.content.pm.PackageManager.PERMISSION_GRANTED) readLauncher.launch(readPerm)
                             else if (!de.uvsight.app.GalleryDelete.canManage(context)) askManage()
                         }
                     }
-                    if (ph.deleteGallery && android.os.Build.VERSION.SDK_INT >= 31) {
+                    if (expert && ph.deleteGallery && android.os.Build.VERSION.SDK_INT >= 31) {
                         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (canManage) tr("Media management granted: deletes without asking.") else tr("Without Media management Android asks before every deletion."), color = uv.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
                             if (!canManage) { Spacer(Modifier.width(8.dp)); SecondaryButton(tr("Grant")) { askManage() } }
@@ -525,8 +526,8 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         }
                     }
                 }
-                HorizontalDivider(color = uv.line)
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (expert) HorizontalDivider(color = uv.line)
+                if (expert) Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(tr("Arrow diameter"), color = uv.ink)
                         Text(tr("Shaft diameter for the line-cutter rule: a shaft touching a line counts the higher ring."), color = uv.muted, fontSize = 13.sp)
@@ -586,11 +587,12 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                                 if (mi.arrows != null) tr("Arrows: found and marked for you; check and correct them.") else tr("Arrows: no model, mark them by hand."),
                                 if (mi.face != null) tr("Face: found and marked for you; check it with Face on the arrow step.") else tr("Face: no AI model; the classical face finder looks for it, or you mark it by hand."),
                             ).joinToString(" ")
-                        } ?: tr("None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below, or import the ZIP of a training of your own."), color = uv.muted, fontSize = 13.sp)
+                        } ?: (if (expert) tr("None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below, or import the ZIP of a training of your own.")
+                              else tr("None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below.")), color = uv.muted, fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(8.dp))
-                    SecondaryButton(tr("Import"), enabled = testing == null) { modelLauncher.launch(arrayOf("*/*")) }
-                    if (modelInfo != null) { Spacer(Modifier.width(8.dp)); SecondaryButton(tr("Remove"), danger = true, enabled = testing == null) { modelStore.remove(); modelVersion++ } }
+                    if (expert) SecondaryButton(tr("Import"), enabled = testing == null) { modelLauncher.launch(arrayOf("*/*")) }
+                    if (modelInfo != null) { if (expert) Spacer(Modifier.width(8.dp)); SecondaryButton(tr("Remove"), danger = true, enabled = testing == null) { modelStore.remove(); modelVersion++ } }
                 }
                 testing?.let { (text, frac) ->
                     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -633,7 +635,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 // each model has its switch and, right under it, its confidence threshold
                 if (modelInfo?.arrows != null) {
                     SwitchRow(tr("Use the arrow detector"), tr("Off: you tap the arrows yourself and the photo trains the arrow detector."), ph.useArrowModel) { ctl.setPhotoPrefs(ph.copy(useArrowModel = it)) }
-                    if (ph.useArrowModel) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    if (ph.useArrowModel && expert) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                         Text(tr("Arrow confidence: {modelConf} %", "modelConf" to ((ph.modelConf * 100).roundToInt())), color = uv.muted, fontSize = 13.sp)
                         Text(tr("How sure the arrow detector has to be before an arrow is proposed. Lower finds more, with more false alarms. While the sight counts the shots of the end, their number decides and this is only a floor."), color = uv.muted, fontSize = 12.sp)
                         Slider(value = ph.modelConf.toFloat(), onValueChange = { ctl.setPhotoPrefs(ph.copy(modelConf = (it * 20).roundToInt() / 20.0)) }, valueRange = 0.1f..0.9f,
@@ -642,7 +644,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 }
                 // The classical face finder needs no model: its switch and threshold are always there
                 SwitchRow(tr("Classical face finder"), tr("Finds the face by its colours, without a model. Off: the AI face finder decides alone, or you mark the face yourself."), ph.useClassicFace) { ctl.setPhotoPrefs(ph.copy(useClassicFace = it)) }
-                if (ph.useClassicFace) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                if (ph.useClassicFace && expert) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Text(tr("Face quality: {classicMin} %", "classicMin" to ((ph.classicMin * 100).roundToInt())), color = uv.muted, fontSize = 13.sp)
                     Text(tr("How clearly the classical finder has to see the blue ring and the colours inside it before its face is proposed. Below this you mark the face by hand. Clear photos reach 80 % and more."), color = uv.muted, fontSize = 12.sp)
                     Slider(value = ph.classicMin.toFloat(), onValueChange = { ctl.setPhotoPrefs(ph.copy(classicMin = (it * 20).roundToInt() / 20.0)) }, valueRange = 0.3f..0.95f,
@@ -650,15 +652,15 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 }
                 if (modelInfo?.face != null) {
                     SwitchRow(tr("AI face finder"), tr("Finds the face with the loaded model. With the classical finder also on, the two check each other: when they agree, the face is taken; when they don't, the app asks you to look."), ph.useFaceModel) { ctl.setPhotoPrefs(ph.copy(useFaceModel = it)) }
-                    if (ph.useFaceModel) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    if (ph.useFaceModel && expert) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                         Text(tr("Face confidence: {faceConf} %", "faceConf" to ((ph.faceConf * 100).roundToInt())), color = uv.muted, fontSize = 13.sp)
                         Text(tr("How sure the AI face finder has to be before its face counts. Lower accepts its face on more photos, higher on fewer."), color = uv.muted, fontSize = 12.sp)
                         Slider(value = ph.faceConf.toFloat(), onValueChange = { ctl.setPhotoPrefs(ph.copy(faceConf = (it * 20).roundToInt() / 20.0)) }, valueRange = 0.1f..0.9f,
                             colors = SliderDefaults.colors(thumbColor = uv.gold, activeTrackColor = uv.gold))
                     }
                 }
-                SwitchRow(tr("Collect training data"), tr("Keeps every scored photo with its marks on this phone, so the recognition models can be trained (again) later. What you marked or corrected by hand is used; a proposal of a model that you accepted untouched trains nothing. A face the classical finder found also trains the AI face finder, unless the app had to ask you to check it. Photos never leave the phone unless you export them."), ph.collect) { ctl.setPhotoPrefs(ph.copy(collect = it)) }
-                if (ph.collect || count > 0) {
+                if (expert) SwitchRow(tr("Collect training data"), tr("Keeps every scored photo with its marks on this phone, so the recognition models can be trained (again) later. What you marked or corrected by hand is used; a proposal of a model that you accepted untouched trains nothing. A face the classical finder found also trains the AI face finder, unless the app had to ask you to check it. Photos never leave the phone unless you export them."), ph.collect) { ctl.setPhotoPrefs(ph.copy(collect = it)) }
+                if (expert && (ph.collect || count > 0)) {
                     HorizontalDivider(color = uv.line)
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("$count ${if (count == 1) "photo" else "photos"}, ${fmt(sizeMb, 1)} MB", color = uv.muted, modifier = Modifier.weight(1f))
@@ -766,7 +768,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             // App and firmware
             UvCard {
                 Text(tr("App and firmware"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                if (expert) Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                     Text(tr("Language"), color = uv.ink)
                     Text(tr("Phone language when a pack for it exists, else English. Language packs are plain text files in the app's source, new ones arrive with app updates."), color = uv.muted, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
@@ -775,18 +777,21 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         for ((code, name) in state.languages) FilterChip(selected = state.language == code, onClick = { vm.setLanguage(code) }, label = { Text(name) }, modifier = Modifier.padding(end = 6.dp))
                     }
                 }
-                HorizontalDivider(color = uv.line)
-                if (!state.photoOnly) SwitchRow(tr("Show console"), tr("A tab with the raw messages of the sight, for troubleshooting."), state.consoleEnabled, first = true) { ctl.setConsoleEnabled(it) }
-                HorizontalDivider(color = uv.line)
-                var launcher by remember { mutableStateOf(de.uvsight.app.Launcher.enabled(context)) }
-                SwitchRow(tr("Use as the home screen"), tr("For a phone that only serves the sight. On: the phone asks whether Nocked becomes its home app; choose Always. Off: the phone's choice of home app opens, so you can pick your old one again."), launcher, first = true) {
-                    launcher = it; de.uvsight.app.Launcher.set(context, it)
+                if (expert) {
+                    HorizontalDivider(color = uv.line)
+                    if (!state.photoOnly) SwitchRow(tr("Show console"), tr("A tab with the raw messages of the sight, for troubleshooting."), state.consoleEnabled, first = true) { ctl.setConsoleEnabled(it) }
+                    if (!state.photoOnly) HorizontalDivider(color = uv.line)
+                    var launcher by remember { mutableStateOf(de.uvsight.app.Launcher.enabled(context)) }
+                    SwitchRow(tr("Use as the home screen"), tr("For a phone that only serves the sight. On: the phone asks whether Nocked becomes its home app; choose Always. Off: the phone's choice of home app opens, so you can pick your old one again."), launcher, first = true) {
+                        launcher = it; de.uvsight.app.Launcher.set(context, it)
+                    }
+                    HorizontalDivider(color = uv.line)
                 }
-                HorizontalDivider(color = uv.line)
-                UpdateRows(vm.updates, ctl, connected) { t, err -> vm.toast(t, err) }
+                UpdateRows(vm.updates, ctl, connected, expert) { t, err -> vm.toast(t, err) }
                 HorizontalDivider(color = uv.line)
                 SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
                     else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
+                SwitchRow(tr("Expert settings"), tr("Shows the settings for fine-tuning and troubleshooting: the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values."), expert) { ctl.setExpert(it) }
                 val li = state.loginfo
                 Note(tr("App {APPVERSION}", "APPVERSION" to de.uvsight.app.BuildConfig.VERSION_NAME) + (state.hello?.let { ", firmware ${it.fw}" } ?: "") +
                     (li?.let { if (it.ok) tr(". The sight stores {v} {v2} (room for about {capacity}).", "v" to it.count, "v2" to (if (it.count == 1) tr("session") else tr("sessions")), "capacity" to (it.capacity / 1000 * 1000)) else tr(". The sight's session memory is not working.") } ?: ""))

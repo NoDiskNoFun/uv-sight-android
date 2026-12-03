@@ -553,6 +553,7 @@ Arrows: no model, mark them by hand. = Arrows: no model, mark them by hand.
 Face: found and marked for you; check it with Face on the arrow step. = Face: found and marked for you; check it with Face on the arrow step.
 Face: no AI model; the classical face finder looks for it, or you mark it by hand. = Face: no AI model; the classical face finder looks for it, or you mark it by hand.
 None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below, or import the ZIP of a training of your own. = None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below, or import the ZIP of a training of your own.
+None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below. = None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below.
 Model installed: {name} = Model installed: {name}
 The previous model is in use again. = The previous model is in use again.
 Trained on {train} photos, checked on {val} others. = Trained on {train} photos, checked on {val} others.
@@ -619,6 +620,8 @@ For a phone that only serves the sight. On: the phone asks whether Nocked become
 Use the app = Use the app
 Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not. = Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.
 With the Anchored sight: connection, sessions, settings and history. = With the Anchored sight: connection, sessions, settings and history.
+Expert settings = Expert settings
+Shows the settings for fine-tuning and troubleshooting: the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values. = Shows the settings for fine-tuning and troubleshooting: the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values.
 App {APPVERSION} = App {APPVERSION}
 . The sight stores {v} {v2} (room for about {capacity}). = . The sight stores {v} {v2} (room for about {capacity}).
 . The sight's session memory is not working. = . The sight's session memory is not working.

@@ -105,7 +105,7 @@ fun UvSightApp(vm: SightViewModel) {
                     add(Triple(View.TRAINING, if (state.photoOnly) tr("Training") else if (state.group.role == "trainer") tr("Board") else tr("Training"), Icons.Outlined.GpsFixed))
                     add(Triple(View.HISTORY, tr("History"), Icons.Filled.History))
                     add(Triple(View.SETTINGS, tr("Settings"), Icons.Filled.Settings))
-                    if (state.consoleEnabled && !state.photoOnly) add(Triple(View.CONSOLE, tr("Console"), Icons.Filled.Terminal))
+                    if (state.consoleEnabled && state.expert && !state.photoOnly) add(Triple(View.CONSOLE, tr("Console"), Icons.Filled.Terminal))
                 }
                 for ((v, label, icon) in tabs) {
                     NavigationBarItem(selected = state.view == v, onClick = { ctl.setView(v) },

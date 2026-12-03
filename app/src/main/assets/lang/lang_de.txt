@@ -550,6 +550,7 @@ Arrows: no model, mark them by hand. = Pfeile: kein Modell, von Hand markieren.
 Face: found and marked for you; check it with Face on the arrow step. = Auflage: wird gefunden und markiert; im Pfeil-Schritt über Auflage prüfen.
 Face: no AI model; the classical face finder looks for it, or you mark it by hand. = Auflage: kein KI-Modell; der klassische Auflagenfinder sucht sie, oder du markierst sie von Hand.
 None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below, or import the ZIP of a training of your own. = Keine. Der klassische Auflagenfinder sucht die Auflage trotzdem; die Pfeile markierst du von Hand. Lade unten ein Modell, oder importiere die ZIP eines eigenen Trainings.
+None. The classical face finder still looks for the face; the arrows you mark by hand. Download a model below. = Keine. Der klassische Auflagenfinder sucht die Auflage trotzdem; die Pfeile markierst du von Hand. Lade unten ein Modell.
 Model installed: {name} = Modell installiert: {name}
 The previous model is in use again. = Das vorherige Modell ist wieder aktiv.
 Trained on {train} photos, checked on {val} others. = Trainiert mit {train} Fotos, geprüft an {val} weiteren.
@@ -616,6 +617,8 @@ For a phone that only serves the sight. On: the phone asks whether Nocked become
 Use the app = Die App nutzen
 Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not. = Ohne Visier: kein Bluetooth. Du tippst die Ringe ein oder wertest per Foto; Sitzungen, Verlauf, Tipps aus den Pfeilpositionen, Spielmodus und Trainingsdaten funktionieren, was nur ein Visier misst, nicht.
 With the Anchored sight: connection, sessions, settings and history. = Mit dem Anchored-Visier: Verbindung, Sitzungen, Einstellungen und Verlauf.
+Expert settings = Experteneinstellungen
+Shows the settings for fine-tuning and troubleshooting: the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values. = Zeigt die Einstellungen zum Feinabstimmen und zur Fehlersuche: Abgleich der Sitzungen, Pfeildurchmesser, Löschen des Galeriefotos, Import von Modellen, die Schwellen für Konfidenz und Qualität, Trainingsdaten, Konsole, Startbildschirm, tägliche Update-Prüfung und Sprache. Aus sind sie ausgeblendet und behalten ihre Werte.
 App {APPVERSION} = App {APPVERSION}
 . The sight stores {v} {v2} (room for about {capacity}). = . Das Visier speichert {v} {v2} (Platz für etwa {capacity}).
 . The sight's session memory is not working. = . Der Sitzungsspeicher des Visiers funktioniert nicht.

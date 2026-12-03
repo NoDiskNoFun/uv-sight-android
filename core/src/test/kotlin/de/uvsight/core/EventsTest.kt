@@ -693,3 +693,38 @@ class WithoutSightTest {
         } finally { scope.cancel(); dispatcher.close() }
     }
 }
+
+class ExpertSettingsTest {
+    private class NoTransport : Transport {
+        override var connected = false
+        override fun send(cmd: String) {}
+        override suspend fun ensureConnected(timeoutMs: Long) = false
+        override fun disconnect() {}
+    }
+
+    @Test fun offByDefaultRememberedAndTheConsoleGoesWithIt() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val store = MemoryStore()
+        val ui = object : UiSink { override fun toast(text: String, error: Boolean) {} }
+        try {
+            runBlocking {
+                withContext(dispatcher) {
+                    val ctl = SightController(scope, store, NoTransport(), ui)
+                    assertEquals(false, ctl.state.value.expert)
+                    ctl.setExpert(true); ctl.setConsoleEnabled(true); ctl.setView(View.CONSOLE)
+                    assertEquals(View.CONSOLE, ctl.state.value.view)
+                    // off: the console tab cannot stay open; the console switch keeps its value for when expert comes back
+                    ctl.setExpert(false)
+                    assertEquals(View.STATUS, ctl.state.value.view); assertEquals(true, ctl.state.value.consoleEnabled)
+                    ctl.setExpert(true)
+                    val again = SightController(scope, store, NoTransport(), ui)
+                    assertEquals(true, again.state.value.expert)
+                    // without a sight there is no Status tab: the console falls back to Training
+                    again.setPhotoOnly(true); again.setView(View.CONSOLE); again.setExpert(false)
+                    assertEquals(View.TRAINING, again.state.value.view)
+                }
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+}

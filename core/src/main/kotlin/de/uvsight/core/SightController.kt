@@ -61,6 +61,7 @@ data class AppState(
     // console
     val console: List<ConsoleLine> = emptyList(),
     val consoleEnabled: Boolean = false,
+    val expert: Boolean = false,         // Settings → App and firmware → Expert settings: shows the settings for fine-tuning and troubleshooting
     val photoOnly: Boolean = false,      // the mode "Without a sight": no Bluetooth; the app keeps the sessions itself (scores typed or from photos)
     val localBow: Int? = null,           // without a sight: the bow type chosen in the app (Bow.*), null = not set
     val sight: SightInfo? = null,        // the sight of the current/last link, once it said hello
@@ -147,6 +148,7 @@ class SightController(
         const val ONSIGHT_INIT_KEY = "uvsight.onsight.init"
         const val ENDS_BACKFILL_KEY = "uvsight.endsBackfill.v1"
         const val CONSOLE_KEY = "uvsight.console"
+        const val EXPERT_KEY = "uvsight.expert"
         const val MODE_KEY = "uvsight.mode"
         const val LOCAL_BOW_KEY = "uvsight.localBow"
         const val PREFER_SIGHT_KEY = "uvsight.sight.prefer"
@@ -255,7 +257,7 @@ class SightController(
         set { copy(game = game) }
         loadBadges()
         set { copy(distM = store.get(DIST_KEY)?.toIntOrNull() ?: 0, showHidden = store.get(SHOW_HIDDEN_KEY) == "1",
-            autoCopy = store.get(AUTOCOPY_KEY) != "off", consoleEnabled = store.get(CONSOLE_KEY) == "1", notif = notif, photo = photo,
+            autoCopy = store.get(AUTOCOPY_KEY) != "off", consoleEnabled = store.get(CONSOLE_KEY) == "1", expert = store.get(EXPERT_KEY) == "1", notif = notif, photo = photo,
             photoOnly = store.get(MODE_KEY) == "photo", localBow = store.get(LOCAL_BOW_KEY)?.toIntOrNull()?.takeIf { it in 0..3 }, sights = archive.sights(), preferredSightId = store.get(PREFER_SIGHT_KEY)?.takeIf { it.isNotEmpty() }, hints = hints) }
         if (s.photoOnly) set { copy(view = View.TRAINING) }
         // a remembered session belongs to the mode it was kept in
@@ -1735,6 +1737,14 @@ class SightController(
             set { copy(photoOnly = false) }
         }
         saveTraining()
+    }
+    /**
+     * Expert settings on or off. Off hides the settings for fine-tuning and troubleshooting; they keep their values.
+     * The console's tab goes with its switch, so a console switched on earlier cannot stay as a tab nobody can remove.
+     */
+    fun setExpert(on: Boolean) {
+        store.put(EXPERT_KEY, if (on) "1" else "0")
+        set { copy(expert = on, view = if (!on && view == View.CONSOLE) (if (photoOnly) View.TRAINING else View.STATUS) else view) }
     }
     fun setConsoleEnabled(on: Boolean) { store.put(CONSOLE_KEY, if (on) "1" else "0"); set { copy(consoleEnabled = on, view = if (!on && view == View.CONSOLE) View.STATUS else view) } }
     fun sendRaw(cmd: String) { if (s.conn != ConnState.CONNECTED) { toast(tr("Not connected."), true); return }; send(cmd) }
