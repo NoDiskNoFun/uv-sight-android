@@ -306,7 +306,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            else if (!connected) EmptyBox(tr("Connect to the sight on the Status tab to change settings."))
+            else if (!connected) { /* the sight's settings appear once it is connected */ }
             else if (cfg == null) EmptyBox(if (state.cfgGaveUp) tr("The settings didn't arrive completely. Move closer to the sight and try again.") else tr("Loading settings…")) {
                 if (state.cfgGaveUp) SecondaryButton(tr("Try again")) { ctl.retryCfg() }
             }
@@ -598,23 +598,9 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = uv.gold, trackColor = uv.line)
                     }
                 }
-                // the models the project publishes: download, update, and back to the one installed before
-                val previousModel = remember(modelVersion) { modelStore.previousInfo() }
-                ModelDownloadRows(vm.updates, modelInfo, previousModel, enabled = testing == null, expert = expert, toast = { t, err -> vm.toast(t, err) },
-                    install = { file, m ->
-                        // the downloaded ZIP goes the way of an imported one: checked, installed, then timed on this phone
-                        val res = withContext(Dispatchers.IO) { runCatching { try { modelStore.import(file, m.file, m.sha256) } finally { file.delete() } } }
-                        res.onSuccess { vm.toast(tr("Model installed: {name}", "name" to it.name)); modelVersion++ }.onFailure { vm.toast(it.message ?: tr("Import failed"), true) }
-                        if (res.isSuccess) {
-                            val timed = measure()
-                            modelVersion++
-                            if (timed != null && expert) vm.toast(runLine(timed) ?: tr("Could not run the models."))
-                        }
-                    },
-                    usePrevious = { scope.launch { withContext(Dispatchers.IO) { modelStore.restorePrevious() }; modelVersion++; vm.toast(tr("The previous model is in use again.")) } })
-                // without expert settings one number for both models instead of the trainer's full evaluation
+                // what the installed model achieves, under its row; without expert settings one number for both models instead of the trainer's full evaluation
                 if (!expert) modelInfo?.eval?.let { ev -> de.uvsight.core.ModelAccuracy.percent(ev.arrows, ev.found, ev.falseAlarms, ev.ringAccuracy, ev.facePhotos, ev.faceFound, ev.faceRingAccuracy) }?.let { acc ->
-                    Text(tr("Accuracy: {pct} %", "pct" to acc), color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Text(tr("Current accuracy: {pct} %", "pct" to acc), color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
                 }
                 if (expert) modelInfo?.eval?.let { ev ->
                     // what the trainer measured on its validation photos, the same numbers as in its results table
@@ -633,6 +619,20 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     }
                 }
                 if (expert) modelInfo?.let { mi -> runLine(mi)?.let { Text(it, color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) } }
+                // the models the project publishes: download, update, and back to the one installed before
+                val previousModel = remember(modelVersion) { modelStore.previousInfo() }
+                ModelDownloadRows(vm.updates, modelInfo, previousModel, enabled = testing == null, expert = expert, toast = { t, err -> vm.toast(t, err) },
+                    install = { file, m ->
+                        // the downloaded ZIP goes the way of an imported one: checked, installed, then timed on this phone
+                        val res = withContext(Dispatchers.IO) { runCatching { try { modelStore.import(file, m.file, m.sha256) } finally { file.delete() } } }
+                        res.onSuccess { vm.toast(tr("Model installed: {name}", "name" to it.name)); modelVersion++ }.onFailure { vm.toast(it.message ?: tr("Import failed"), true) }
+                        if (res.isSuccess) {
+                            val timed = measure()
+                            modelVersion++
+                            if (timed != null && expert) vm.toast(runLine(timed) ?: tr("Could not run the models."))
+                        }
+                    },
+                    usePrevious = { scope.launch { withContext(Dispatchers.IO) { modelStore.restorePrevious() }; modelVersion++; vm.toast(tr("The previous model is in use again.")) } })
                 // Each model can be switched off on its own: that part is then marked by hand and counts as training data
                 // each model has its switch and, right under it, its confidence threshold
                 if (modelInfo?.arrows != null) {
@@ -792,7 +792,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 HorizontalDivider(color = uv.line)
                 SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
                     else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
-                SwitchRow(tr("Expert settings"), tr("Shows the settings for fine-tuning and troubleshooting: on the sight the light sensor, the fine-tuning of the cant blinking, cant tolerance and smoothing, and the advanced settings with the resets; in the app the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values."), expert) { ctl.setExpert(it) }
+                SwitchRow(tr("Expert settings"), "", expert) { ctl.setExpert(it) }
                 val li = state.loginfo
                 Note(tr("App {APPVERSION}", "APPVERSION" to de.uvsight.app.BuildConfig.VERSION_NAME) + (state.hello?.let { ", firmware ${it.fw}" } ?: "") +
                     (li?.let { if (it.ok) tr(". The sight stores {v} {v2} (room for about {capacity}).", "v" to it.count, "v2" to (if (it.count == 1) tr("session") else tr("sessions")), "capacity" to (it.capacity / 1000 * 1000)) else tr(". The sight's session memory is not working.") } ?: ""))
