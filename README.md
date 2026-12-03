@@ -100,6 +100,7 @@ The app's id is random for now and changes when the app is uninstalled; once the
 
 *Settings → App and firmware → Expert settings* (off by default) shows the settings for fine-tuning and troubleshooting. Off, these are hidden and keep their values:
 
+- of the sight's settings: under *LED* the whole *Light sensor* (reading, *Dark below*, *Bright above*, *Readings before switching*) and the fine-tuning of the cant blinking (*Blinking: dimming*, *fastest from*, *slowest*, *fastest*; *Blinking on* and its mode stay), under *Cant and aiming range* the *Tolerance* and *Smoothing*, and the whole *Advanced settings* group (battery, power and Bluetooth, the other values the firmware reports, *Restore defaults* and *Factory reset*),
 - the whole *Sessions* group (sync with the sight, removed sessions, deleting the sessions on the sight),
 - under *Photo scoring*: *Delete the gallery photo after scoring*, *Arrow diameter*, *Import* of a model file, the three thresholds (*Arrow confidence*, *Face quality* of the classical finder, *Face confidence* of the AI finder; the switches stay), *Collect training data* and the training data's *Export* and *Delete*,
 - under *App and firmware*: *Show console* (the Console tab goes with it), *Use as the home screen*, *Check daily* and *Language*.
@@ -176,7 +177,7 @@ For a phone that only serves the sight, *Settings → App and firmware → Use a
 
 ## Resetting the sight
 
-*Settings → Advanced settings* has two resets. *Restore defaults* loads the default settings into the sight; tap *Save* to keep them, *Discard* to go back. *Factory reset* (firmware 7.5 and newer) erases everything the sight stored: settings, calibration, setups and learned arrow speeds, all sessions, the name, password and trainers, badges and the battery statistics. The sight draws a new id and restarts as if freshly built; on a shared sight only a trainer may do it. To the app it is a new sight from then on, so nothing of the old one (sessions, settings) is copied back; the old entry stays under *Settings → Sights* with its sessions in the history until you forget it there. A trainer's app still uploads its badge rules, as to any sight it meets.
+*Settings → Advanced settings* (with *Expert settings* on) has two resets. *Restore defaults* loads the default settings into the sight; tap *Save* to keep them, *Discard* to go back. *Factory reset* (firmware 7.5 and newer) erases everything the sight stored: settings, calibration, setups and learned arrow speeds, all sessions, the name, password and trainers, badges and the battery statistics. The sight draws a new id and restarts as if freshly built; on a shared sight only a trainer may do it. To the app it is a new sight from then on, so nothing of the old one (sessions, settings) is copied back; the old entry stays under *Settings → Sights* with its sessions in the history until you forget it there. A trainer's app still uploads its badge rules, as to any sight it meets.
 
 ## Notifications and vibration
 

@@ -131,6 +131,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
             val cfg = state.cfg
+            val expert = state.expert       // off: the settings for fine-tuning and troubleshooting are hidden (they keep their values)
             // How this app meets a sight: alone, one archer of several, or the trainer; name and the group's password
             if (!state.photoOnly) {
                 val g0 = state.group
@@ -326,15 +327,17 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         if (byKey["bright_mode"] != null) SegRow(tr("Brightness mode"), if (autoMode) tr("Auto: fades in from Bright above and reaches full brightness at Dark below.") else tr("Fixed: one brightness, switched at Dark below / Bright above."),
                             if (autoMode) "auto" else "fixed", listOf("fixed", "auto")) { ctl.sendSet("bright_mode", if (it == "auto") 1.0 else 0.0) }
                         row("bright", true, false); if (autoMode) { row("bright_min", true, false); row("fade", true, false) }; row("vf", true, false)
-                        GroupTitle(tr("Light sensor"))
-                        state.status?.let { Note(tr("Current reading: {light} ({dark}). Lower means darker.", "light" to it.light, "dark" to (if (it.dark) tr("dark") else tr("bright")))) }
-                        row("dark_on", true, true); row("dark_off", true, false); row("confirm", true, false)
+                        if (expert) {
+                            GroupTitle(tr("Light sensor"))
+                            state.status?.let { Note(tr("Current reading: {light} ({dark}). Lower means darker.", "light" to it.light, "dark" to (if (it.dark) tr("dark") else tr("bright")))) }
+                            row("dark_on", true, true); row("dark_off", true, false); row("confirm", true, false)
+                        }
                         GroupTitle(tr("Show cant"))
                         val blinkOn = lv.cal && lv.mode != "off"
                         if (!blinkOn) Note(if (!lv.cal) tr("Needs the calibration under Cant and aiming range.") else tr("Needs the cant measuring under Cant and aiming range."))
                         SwitchRow(tr("Blinking on"), tr("The LED blinks while the bow is canted. Off: the cant is still measured and stored, the LED just stays calm."), lv.cantSignal, enabled = blinkOn, first = true) { ctl.setCantSignal(it) }
                         SegRow(tr("Blinking: mode"), if (lv.style == "inverted") tr("Faster the closer you get to level.") else tr("Faster the more the bow is canted."), lv.style, listOf("normal", "inverted"), enabled = blinkOn) { ctl.setStyle(it) }
-                        row("tilt_offset", blinkOn, false); row("tilt_full", blinkOn, false); row("blink_min", blinkOn, false); row("blink_max", blinkOn, false)
+                        if (expert) { row("tilt_offset", blinkOn, false); row("tilt_full", blinkOn, false); row("blink_min", blinkOn, false); row("blink_max", blinkOn, false) }
                     }
                     Spacer(Modifier.height(14.dp))
                 }
@@ -372,7 +375,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                             else -> tr("Still learning: shoot a few ends at two or more distances with the distance set ({ends} ends so far).", "ends" to (rg?.ends ?: 0))
                         }, lv.rangeSignal && ready, enabled = lv.cal && ready) { ctl.setRangeSignal(it) }
                     }
-                    row("level_tol", lv.cal, false); row("tilt_smooth", lv.cal, false)
+                    if (expert) { row("level_tol", lv.cal, false); row("tilt_smooth", lv.cal, false) }
                     CalCard(state, ctl)
                 }
                 Spacer(Modifier.height(14.dp))
@@ -388,7 +391,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 Spacer(Modifier.height(14.dp))
 
                 // Advanced: battery, power, Bluetooth, whatever else the firmware offers, and the defaults
-                Collapsible(tr("Advanced settings"), tr("battery, power, Bluetooth")) {
+                if (expert) Collapsible(tr("Advanced settings"), tr("battery, power, Bluetooth")) {
                     GroupTitle(tr("Battery"))
                     row("cutoff", true, true); row("bat_mah", true, false)
                     GroupTitle(tr("Power and Bluetooth"))
@@ -401,7 +404,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                         SecondaryButton(tr("Factory reset"), Modifier.weight(1f), danger = true) { askFactory = true }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                if (expert) Spacer(Modifier.height(14.dp))
             }
 
             // Setups
@@ -433,7 +436,6 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             }
 
             // Sessions
-            val expert = state.expert       // off: the settings for fine-tuning and troubleshooting are hidden (they keep their values)
             if (!state.photoOnly && expert) Collapsible(tr("Sessions"), (state.loginfo?.let { tr("{n} on the sight", "n" to it.count) + ", " } ?: "") + (if (state.autoCopy) tr("sync on") else tr("sync off"))) {
                 SwitchRow(tr("Sync automatically"), if (state.autoCopy) tr("Keeps the sessions on this phone and on the sight up to date whenever they are connected.") else tr("Off: use Get from sight and Copy to sight in History."), state.autoCopy, first = true) { ctl.setAutoCopy(it) }
                 SwitchRow(tr("Show removed sessions"), tr("Sessions you removed from this phone appear greyed out in History, so you can bring them back."), state.showHidden) { ctl.setShowHidden(it) }
@@ -791,7 +793,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 HorizontalDivider(color = uv.line)
                 SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
                     else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
-                SwitchRow(tr("Expert settings"), tr("Shows the settings for fine-tuning and troubleshooting: the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values."), expert) { ctl.setExpert(it) }
+                SwitchRow(tr("Expert settings"), tr("Shows the settings for fine-tuning and troubleshooting: on the sight the light sensor, the fine-tuning of the cant blinking, cant tolerance and smoothing, and the advanced settings with the resets; in the app the session sync, arrow diameter, deleting the gallery photo, importing models, the confidence and quality thresholds, training data, the console, home screen, daily update check and language. Off, they are hidden and keep their values."), expert) { ctl.setExpert(it) }
                 val li = state.loginfo
                 Note(tr("App {APPVERSION}", "APPVERSION" to de.uvsight.app.BuildConfig.VERSION_NAME) + (state.hello?.let { ", firmware ${it.fw}" } ?: "") +
                     (li?.let { if (it.ok) tr(". The sight stores {v} {v2} (room for about {capacity}).", "v" to it.count, "v2" to (if (it.count == 1) tr("session") else tr("sessions")), "capacity" to (it.capacity / 1000 * 1000)) else tr(". The sight's session memory is not working.") } ?: ""))
