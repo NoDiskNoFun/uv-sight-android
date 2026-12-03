@@ -6,15 +6,26 @@ import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 
 /**
- * The one number shown for the detection models without expert settings: the share of arrows the arrow detector
- * found and the share of photos on which the face finder found the face, averaged (one of them alone when the other
- * was not measured). Percent, rounded; null when neither was measured.
+ * The one number shown for the detection models without expert settings: how much of the scoring comes out right,
+ * for both models averaged (one of them alone when the other was not measured). Percent, rounded; null when
+ * neither was measured.
+ *
+ * - Arrow detector: the arrows it finds and that get the right ring, less its false alarms (each one is a mark the
+ *   archer has to delete), as a share of all arrows. Counting only the arrows found would favour a model that
+ *   proposes freely and marks many spots without an arrow.
+ * - Face finder: the share of arrows that keep their ring with the face it found. Counting only the faces found
+ *   would hide a face placed a centimetre off, which changes the ring of every fifth arrow.
+ *
+ * Older lists without the ring figures fall back to the share found.
  */
 object ModelAccuracy {
-    fun percent(arrowsFound: Int?, arrows: Int?, faceFound: Int?, facePhotos: Int?): Int? {
-        val parts = listOfNotNull(
-            if (arrows != null && arrows > 0 && arrowsFound != null) arrowsFound.toDouble() / arrows else null,
-            if (facePhotos != null && facePhotos > 0 && faceFound != null) faceFound.toDouble() / facePhotos else null)
+    fun percent(arrows: Int?, found: Int?, falseAlarms: Int?, ringAccuracy: Double?,
+                facePhotos: Int?, faceFound: Int?, faceRingAccuracy: Double?): Int? {
+        val arrowPart = if (arrows != null && arrows > 0 && found != null)
+            ((found * (ringAccuracy ?: 1.0) - (falseAlarms ?: 0)) / arrows).coerceIn(0.0, 1.0) else null
+        val facePart = if (facePhotos == null || facePhotos <= 0) null
+            else faceRingAccuracy ?: faceFound?.let { it.toDouble() / facePhotos }
+        val parts = listOfNotNull(arrowPart, facePart)
         return if (parts.isEmpty()) null else (parts.average() * 100).roundToInt()
     }
 }
@@ -43,7 +54,7 @@ data class CatalogModel(
 ) {
     val trainedMs: Long? get() = trained?.let { (it * 1000).toLong() }
     /** See [ModelAccuracy]. */
-    val accuracy: Int? get() = eval?.let { ModelAccuracy.percent(it.found, it.arrows, it.faceFound, it.facePhotos) }
+    val accuracy: Int? get() = eval?.let { ModelAccuracy.percent(it.arrows, it.found, it.falseAlarms, it.ringAccuracy, it.facePhotos, it.faceFound, it.faceRingAccuracy) }
 }
 
 /**

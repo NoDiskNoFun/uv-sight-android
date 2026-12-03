@@ -45,11 +45,17 @@ class ModelCatalogTest {
 
     @Test fun oneAccuracyForBothModels() {
         val c = ModelCatalog.parse(text)
-        assertEquals(96, c.of("strong")!!.accuracy)       // arrows 138 of 151 (91.4 %) and face 26 of 26 (100 %): 95.7 %
-        assertEquals(79, c.of("fast")!!.accuracy)         // only the arrows were measured: 120 of 151
-        assertEquals(50, ModelAccuracy.percent(1, 2, null, 0))
-        assertEquals(75, ModelAccuracy.percent(null, null, 3, 4))
-        assertNull(ModelAccuracy.percent(null, 0, null, null))
+        // arrows: (138 found x 89.9 % right ring - 6 false alarms) / 151 = 78.2 %; face: 86.8 % keep their ring; together 82.5 %
+        assertEquals(82, c.of("strong")!!.accuracy)
+        assertEquals(79, c.of("fast")!!.accuracy)         // only arrows found, without ring figures (an older list): 120 of 151
+        // the published release of 3 Dec 2026: fast finds more but raises more false alarms and places the face worse
+        val fast = ModelAccuracy.percent(420, 370, 37, 0.919, 72, 72, 0.784)
+        val medium = ModelAccuracy.percent(420, 337, 25, 0.929, 72, 72, 0.906)
+        val strong = ModelAccuracy.percent(420, 386, 22, 0.917, 72, 72, 0.869)
+        assertEquals(listOf(75, 80, 83), listOf(fast, medium, strong))
+        assertEquals(75, ModelAccuracy.percent(null, null, null, null, 4, 3, null))     // face only, without ring figure: 3 of 4
+        assertEquals(0, ModelAccuracy.percent(10, 1, 5, 1.0, null, null, null))         // more false alarms than finds: not below 0
+        assertNull(ModelAccuracy.percent(0, null, null, null, 0, null, null))
     }
 
     @Test fun aListOfANewerFormatOffersNothing() {

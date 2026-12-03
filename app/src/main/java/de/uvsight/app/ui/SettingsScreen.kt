@@ -613,7 +613,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     },
                     usePrevious = { scope.launch { withContext(Dispatchers.IO) { modelStore.restorePrevious() }; modelVersion++; vm.toast(tr("The previous model is in use again.")) } })
                 // without expert settings one number for both models instead of the trainer's full evaluation
-                if (!expert) modelInfo?.eval?.let { ev -> de.uvsight.core.ModelAccuracy.percent(ev.found, ev.arrows, ev.faceFound, ev.facePhotos) }?.let { acc ->
+                if (!expert) modelInfo?.eval?.let { ev -> de.uvsight.core.ModelAccuracy.percent(ev.arrows, ev.found, ev.falseAlarms, ev.ringAccuracy, ev.facePhotos, ev.faceFound, ev.faceRingAccuracy) }?.let { acc ->
                     Text(tr("Accuracy: {pct} %", "pct" to acc), color = uv.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
                 }
                 if (expert) modelInfo?.eval?.let { ev ->

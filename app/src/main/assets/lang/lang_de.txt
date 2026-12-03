@@ -828,6 +828,7 @@ installed = installiert
 Accuracy {pct} % = Genauigkeit {pct} %
 Yours: accuracy {pct} % = Deins: Genauigkeit {pct} %
 arrows found {found} of {arrows} = Pfeile gefunden {found} von {arrows}
+{n} false alarms = {n} Fehlalarme
 rings right {pct} % = Ringe richtig {pct} %
 Yours: {numbers} = Deins: {numbers}
 Installing and testing… = Wird installiert und getestet…

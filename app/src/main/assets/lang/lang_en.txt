@@ -831,6 +831,7 @@ installed = installed
 Accuracy {pct} % = Accuracy {pct} %
 Yours: accuracy {pct} % = Yours: accuracy {pct} %
 arrows found {found} of {arrows} = arrows found {found} of {arrows}
+{n} false alarms = {n} false alarms
 rings right {pct} % = rings right {pct} %
 Yours: {numbers} = Yours: {numbers}
 Installing and testing… = Installing and testing…

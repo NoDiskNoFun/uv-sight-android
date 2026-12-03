@@ -228,13 +228,14 @@ fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInf
                 // without expert settings one number: the accuracy of both models together
                 if (expert) Text(modelLine(m), color = uv.muted, fontSize = 13.sp)
                 else m.accuracy?.let { Text(tr("Accuracy {pct} %", "pct" to it), color = uv.muted, fontSize = 13.sp) }
-                if (newer && !expert) installed?.eval?.let { e -> de.uvsight.core.ModelAccuracy.percent(e.found, e.arrows, e.faceFound, e.facePhotos) }?.let {
+                if (newer && !expert) installed?.eval?.let { e -> de.uvsight.core.ModelAccuracy.percent(e.arrows, e.found, e.falseAlarms, e.ringAccuracy, e.facePhotos, e.faceFound, e.faceRingAccuracy) }?.let {
                     Text(tr("Yours: accuracy {pct} %", "pct" to it), color = uv.muted, fontSize = 13.sp)
                 }
                 // what the installed model of this category scored, to compare (its own validation photos, so only roughly)
                 if (newer && expert) installed?.eval?.let { e ->
                     val yours = listOfNotNull(
                         if (e.found != null && e.arrows != null) tr("arrows found {found} of {arrows}", "found" to e.found, "arrows" to e.arrows) else null,
+                        e.falseAlarms?.let { tr("{n} false alarms", "n" to it) },
                         e.ringAccuracy?.let { tr("rings right {pct} %", "pct" to (it * 100).roundToInt()) }).joinToString(" · ")
                     if (yours.isNotEmpty()) Text(tr("Yours: {numbers}", "numbers" to yours), color = uv.muted, fontSize = 13.sp)
                 }
@@ -258,7 +259,7 @@ fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInf
             Column(Modifier.weight(1f)) {
                 Text(tr("Previous model"), color = uv.ink)
                 Text((if (expert) listOfNotNull(p.category?.let { categoryLabel(it) }, p.name, p.trained?.let { tr("trained {date}", "date" to day(it)) })
-                      else listOfNotNull(p.category?.let { categoryLabel(it) }, p.eval?.let { e -> de.uvsight.core.ModelAccuracy.percent(e.found, e.arrows, e.faceFound, e.facePhotos) }?.let { tr("accuracy {pct} %", "pct" to it) })).joinToString(" · ") + ". " +
+                      else listOfNotNull(p.category?.let { categoryLabel(it) }, p.eval?.let { e -> de.uvsight.core.ModelAccuracy.percent(e.arrows, e.found, e.falseAlarms, e.ringAccuracy, e.facePhotos, e.faceFound, e.faceRingAccuracy) }?.let { tr("accuracy {pct} %", "pct" to it) })).joinToString(" · ") + ". " +
                     tr("Kept on the phone in case the new one does worse."), color = uv.muted, fontSize = 13.sp)
             }
             Spacer(Modifier.width(8.dp))
@@ -276,10 +277,11 @@ fun ModelDownloadRows(updates: UpdateManager, installed: de.uvsight.app.ModelInf
 private fun categoryLabel(c: String) = when (c) { "fast" -> tr("Fast"); "medium" -> tr("Medium"); "strong" -> tr("Strong"); else -> c }
 private fun megabytes(bytes: Long) = if (bytes >= 10 * 1_048_576L) "${bytes / 1_048_576} MB" else fmt(bytes / 1_048_576.0, 1) + " MB"
 private fun day(ms: Long): String = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(ms))
-/** "6.1 MB · trained 3 Dec 2026 · arrows found 138 of 151 · rings right 90 % · face found 26 of 26" */
+/** "6.1 MB · trained 3 Dec 2026 · arrows found 138 of 151 · 6 false alarms · rings right 90 % · face found 26 of 26" */
 private fun modelLine(m: CatalogModel): String = listOfNotNull(
     megabytes(m.size), m.trainedMs?.let { tr("trained {date}", "date" to day(it)) },
     m.eval?.let { e -> if (e.found != null && e.arrows != null) tr("arrows found {found} of {arrows}", "found" to e.found, "arrows" to e.arrows) else null },
+    m.eval?.falseAlarms?.let { tr("{n} false alarms", "n" to it) },
     m.eval?.ringAccuracy?.let { tr("rings right {pct} %", "pct" to (it * 100).roundToInt()) },
     m.eval?.let { e -> if (e.faceFound != null && (e.facePhotos ?: 0) > 0) tr("face found {found} of {photos}", "found" to e.faceFound, "photos" to e.facePhotos) else null },
 ).joinToString(" · ")
