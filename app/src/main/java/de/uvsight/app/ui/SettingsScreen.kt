@@ -64,7 +64,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import de.uvsight.core.tr
 
-/** Keys of the segment labels and face names, which Seg() and the photo screen translate on display. */
+/** Keys of the choices and face names, which the dropdowns and the photo screen translate on display. */
 @Suppress("unused")
 private val SEG_KEYS = listOf(tr("off"), tr("auto"), tr("on"), tr("normal"), tr("inverted"), tr("fixed"), tr("light"), tr("medium"), tr("strong"),
     tr("Camera"), tr("Gallery"), tr("With sight"), tr("Without sight"), tr("Spot 40 cm"), tr("end"), tr("ends"), tr("shot"), tr("shots"), tr("arrow"), tr("arrows"),
@@ -517,16 +517,12 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     }
                     // The app Android picks for the plain request; the hint only talks about a choice when another one exists.
                     val systemPkg = remember { runCatching { pm.resolveActivity(android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), 0)?.activityInfo?.packageName }.getOrNull() }
-                    HorizontalDivider(color = uv.line)
-                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        Text(tr("Camera app"), color = uv.ink)
-                        Text(if (cameraApps.all { it.first == systemPkg }) tr("Only the built-in camera was found.") else tr("System lets Android choose (usually the built-in camera). Pick another app if the built-in one fails."), color = uv.muted, fontSize = 13.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            FilterChip(selected = ph.cameraApp.isEmpty(), onClick = { ctl.setPhotoPrefs(ph.copy(cameraApp = "")) }, label = { Text(tr("System")) }, modifier = Modifier.padding(end = 6.dp))
-                            for ((pkg, label) in cameraApps) FilterChip(selected = ph.cameraApp == pkg, onClick = { ctl.setPhotoPrefs(ph.copy(cameraApp = pkg)) }, label = { Text(label) }, modifier = Modifier.padding(end = 6.dp))
-                        }
-                    }
+                    // as a dropdown: "System" or one of the installed camera apps (an app no longer installed still shows by its package name)
+                    val system = tr("System")
+                    val camLabels = listOf(system) + cameraApps.map { it.second }
+                    val camCurrent = if (ph.cameraApp.isEmpty()) system else cameraApps.firstOrNull { it.first == ph.cameraApp }?.second ?: ph.cameraApp
+                    DropRow(tr("Camera app"), if (cameraApps.all { it.first == systemPkg }) tr("Only the built-in camera was found.") else tr("System lets Android choose (usually the built-in camera). Pick another app if the built-in one fails."),
+                        camCurrent, camLabels) { picked -> ctl.setPhotoPrefs(ph.copy(cameraApp = if (picked == system) "" else cameraApps.firstOrNull { it.second == picked }?.first ?: ph.cameraApp)) }
                 }
                 if (expert) HorizontalDivider(color = uv.line)
                 if (expert) Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -770,13 +766,12 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
             // App and firmware
             UvCard {
                 Text(tr("App and firmware"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                if (expert) Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Text(tr("Language"), color = uv.ink)
-                    Text(tr("Phone language when a pack for it exists, else English. Language packs are plain text files in the app's source, new ones arrive with app updates."), color = uv.muted, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        FilterChip(selected = state.language.isEmpty(), onClick = { vm.setLanguage("") }, label = { Text(tr("Phone language")) }, modifier = Modifier.padding(end = 6.dp))
-                        for ((code, name) in state.languages) FilterChip(selected = state.language == code, onClick = { vm.setLanguage(code) }, label = { Text(name) }, modifier = Modifier.padding(end = 6.dp))
+                if (expert) {
+                    val phoneLang = tr("Phone language")
+                    DropRow(tr("Language"), tr("Phone language when a pack for it exists, else English. Language packs are plain text files in the app's source, new ones arrive with app updates."),
+                        if (state.language.isEmpty()) phoneLang else state.languages.firstOrNull { it.first == state.language }?.second ?: state.language,
+                        listOf(phoneLang) + state.languages.map { it.second }, first = true) { picked ->
+                        vm.setLanguage(if (picked == phoneLang) "" else state.languages.firstOrNull { it.second == picked }?.first ?: state.language)
                     }
                 }
                 if (expert) {

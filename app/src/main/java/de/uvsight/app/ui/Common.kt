@@ -20,9 +20,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -135,31 +132,13 @@ fun SwitchRow(label: String, desc: String, checked: Boolean, enabled: Boolean = 
     }
 }
 
+/**
+ * A setting with a few fixed choices. Shown as a dropdown like DropRow (it was a row of segments, which did not
+ * fit narrow screens and long names); the choices are keys that are translated on display.
+ */
 @Composable
-fun SegRow(label: String, desc: String, current: String, modes: List<String>, first: Boolean = false, enabled: Boolean = true, onPick: (String) -> Unit) {
-    val uv = LocalUv.current
-    if (!first) HorizontalDivider(color = uv.line)
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text(label, color = uv.ink)
-        if (desc.isNotEmpty()) Text(desc, color = uv.muted, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
-        Seg(current, modes, enabled, onPick)
-    }
-}
-
-@Composable
-fun Seg(current: String, modes: List<String>, enabled: Boolean = true, onPick: (String) -> Unit) {
-    val uv = LocalUv.current
-    SingleChoiceSegmentedButtonRow {
-        modes.forEachIndexed { i, m ->
-            SegmentedButton(selected = m == current, onClick = { onPick(m) }, enabled = enabled,
-                shape = SegmentedButtonDefaults.itemShape(index = i, count = modes.size),
-                colors = SegmentedButtonDefaults.colors(activeContainerColor = uv.ink, activeContentColor = uv.paper, inactiveContentColor = uv.muted, activeBorderColor = uv.line, inactiveBorderColor = uv.line)) {
-                FitText(tr(m).replaceFirstChar { it.uppercase() })
-            }
-        }
-    }
-}
+fun SegRow(label: String, desc: String, current: String, modes: List<String>, first: Boolean = false, enabled: Boolean = true, onPick: (String) -> Unit) =
+    DropRow(label, desc, current, modes, first, enabled, onPick)
 
 /** A setting with a few named choices as a dropdown: fits any screen width, however long the names. */
 @Composable

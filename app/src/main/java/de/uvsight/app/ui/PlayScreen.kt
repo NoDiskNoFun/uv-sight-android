@@ -41,9 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
@@ -270,12 +267,9 @@ private fun BadgeEditor(initial: BadgeDef, state: AppState, ctl: SightController
         Text(tr("What"), color = uv.ink, modifier = Modifier.padding(top = 10.dp))
         MetricDropdown(Badges.METRICS, metric, { Badges.metricLabel(it) }) { mm -> metric = mm.id; op = mm.defaultOp; if (scope !in mm.scopes) scope = mm.scopes.first() }
         Text(tr("Where"), color = uv.ink, modifier = Modifier.padding(top = 6.dp))
-        Row { for (sc in (m?.scopes ?: Badges.SCOPES)) FilterChip(selected = scope == sc, onClick = { scope = sc }, label = { Text(Badges.scopeLabel(sc)) }, modifier = Modifier.padding(end = 6.dp)) }
+        ChoiceDrop((m?.scopes ?: Badges.SCOPES), scope, { Badges.scopeLabel(it) }) { scope = it }
         Text(tr("Direction"), color = uv.ink, modifier = Modifier.padding(top = 6.dp))
-        Row {
-            FilterChip(selected = op == "min", onClick = { op = "min" }, label = { Text(tr("at least")) }, modifier = Modifier.padding(end = 6.dp))
-            FilterChip(selected = op == "max", onClick = { op = "max" }, label = { Text(tr("at most")) })
-        }
+        ChoiceDrop(listOf("min", "max"), op, { if (it == "min") tr("at least") else tr("at most") }) { op = it }
         Text(tr("Thresholds: bronze, silver, gold (silver and gold may stay empty)"), color = uv.ink, modifier = Modifier.padding(top = 6.dp))
         Row {
             for (i in 0..2) OutlinedTextField(value = lv.value[i], onValueChange = { v -> lv.value = lv.value.toMutableList().also { it[i] = v.take(7) } }, singleLine = true,
@@ -379,15 +373,12 @@ fun GoalEditor(initial: GoalDef, state: AppState, ctl: SightController, onClose:
         MetricDropdown(Goals.METRICS, metric, { Goals.metricLabel(it) }) { mm -> metric = mm.id; op = mm.defaultOp; if (scope !in mm.scopes) scope = mm.scopes.first() }
         if ((m?.scopes?.size ?: 0) > 1) {
             Text(tr("Where"), color = uv.ink, modifier = Modifier.padding(top = 6.dp))
-            Row { for (sc in m!!.scopes) FilterChip(selected = scope == sc, onClick = { scope = sc }, label = { Text(Badges.scopeLabel(sc)) }, modifier = Modifier.padding(end = 6.dp)) }
+            ChoiceDrop(m!!.scopes, scope, { Badges.scopeLabel(it) }) { scope = it }
         }
         Text(tr("Direction"), color = uv.ink, modifier = Modifier.padding(top = 6.dp))
-        Row {
-            FilterChip(selected = op == "min", onClick = { op = "min" }, label = { Text(tr("at least")) }, modifier = Modifier.padding(end = 6.dp))
-            FilterChip(selected = op == "max", onClick = { op = "max" }, label = { Text(tr("at most")) })
-        }
+        ChoiceDrop(listOf("min", "max"), op, { if (it == "min") tr("at least") else tr("at most") }) { op = it }
         Text(tr("Period"), color = uv.ink, modifier = Modifier.padding(top = 6.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState())) { for (pp in Goals.PERIODS) FilterChip(selected = period == pp, onClick = { period = pp }, label = { Text(Goals.periodLabel(pp)) }, modifier = Modifier.padding(end = 6.dp)) }
+        ChoiceDrop(Goals.PERIODS, period, { Goals.periodLabel(it) }) { period = it }
         OutlinedTextField(value = target, onValueChange = { target = it.take(7) }, singleLine = true, modifier = Modifier.width(140.dp).padding(top = 6.dp), label = { Text(tr("Target")) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
         if (t != null && m != null) {
@@ -397,4 +388,11 @@ fun GoalEditor(initial: GoalDef, state: AppState, ctl: SightController, onClose:
             Text(tr("Right now: {text}", "text" to pr.text) + if (pr.reached) " ✅" else "", color = uv.muted, fontSize = 13.sp)
         }
     }
+}
+
+/** One of a few choices as a dropdown (like the settings): ids in, their labels shown, the id of the picked label out. */
+@Composable
+private fun <T> ChoiceDrop(ids: List<T>, current: T, label: (T) -> String, onPick: (T) -> Unit) {
+    val labels = ids.map(label)
+    Drop(label(current), labels) { picked -> ids.getOrNull(labels.indexOf(picked))?.let(onPick) }
 }
