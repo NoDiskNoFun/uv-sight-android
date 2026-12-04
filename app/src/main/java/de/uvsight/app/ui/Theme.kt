@@ -36,14 +36,19 @@ object Ring {
         "X", "10", "9", "2", "1" -> greyText; "8", "7", "6", "5", "4", "3" -> Color.White; else -> ink
     }
     /**
-     * The ring around an arrow mark on a photo: the inverse of the colour of the zone it scores, so it stands out on
-     * that zone (blue on the gold, cyan on the red, orange on the blue, light on the black, dark on the white), red
-     * for a miss, white while the mark has no ring yet. A mark scored wrongly shows it: its colour does not fit the
+     * The ring around an arrow mark on a photo: a loud colour opposite to the zone it scores, so it stands out on that
+     * zone (neon blue on the gold, cyan on the red, orange on the blue, white on the black, magenta on the white), bright
+     * red for a miss, white while the mark has no ring yet. A mark scored wrongly shows it: its colour does not fit the
      * zone it sits in.
      */
     fun markFor(v: String): Color = when (v) {
-        "M" -> red
-        else -> colorFor(v).takeIf { it.alpha > 0f }?.let { Color(1f - it.red, 1f - it.green, 1f - it.blue) } ?: Color.White
+        "X", "10", "9" -> Color(0xFF2B4DFF)
+        "8", "7" -> Color(0xFF00F0FF)
+        "6", "5" -> Color(0xFFFF9100)
+        "4", "3" -> Color.White
+        "2", "1" -> Color(0xFFFF00E6)
+        "M" -> Color(0xFFFF1F1F)
+        else -> Color.White
     }
     fun forAvg(a: Double): Color = if (a >= 9) gold else if (a >= 7) red else if (a >= 5) blue else if (a >= 3) Color(0xFF555555) else Color(0xFFBFC5BD)
 }
