@@ -51,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.ColorFilter
@@ -469,14 +468,13 @@ fun PhotoScoringScreen(vm: SightViewModel, file: File, onClose: () -> Unit) {
                 marks.forEachIndexed { i, m ->
                     val s = toScreen(m.pos)
                     val sel = i == selected
-                    // The ring takes the inverted colour of the photo under it (white drawn as Difference): blue on the gold,
-                    // cyan on the red, white on the black ring, dark on paper, so it stands out on every zone. Who placed the
-                    // mark shows in the line instead of its colour: dashed for a proposal of the arrow detector, solid for
-                    // your own; the selected mark is larger and bolder. (Before Android 10 the ring is plain white.)
-                    drawCircle(Color.White, if (sel) 12.dp.toPx() else 10.dp.toPx(), s, blendMode = BlendMode.Difference,
+                    // The ring has the inverse colour of the zone the mark scores (Ring.markFor): blue for a 10, cyan for an 8,
+                    // red for a miss. Who placed the mark shows in the line: dashed for a proposal of the arrow detector, solid
+                    // for your own; the selected mark is larger and bolder.
+                    val label = if (m.ring < 0) "?" else Scoring.label(m.ring)
+                    drawCircle(Ring.markFor(label), if (sel) 12.dp.toPx() else 10.dp.toPx(), s,
                         style = Stroke(if (sel) 4.dp.toPx() else 3.dp.toPx(), pathEffect = if (m.source == "model") PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null))
                     drawCircle(uv.red, 3.dp.toPx(), s)
-                    val label = if (m.ring < 0) "?" else Scoring.label(m.ring)
                     val tl = textMeasurer.measure(label, TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White))
                     drawText(tl, topLeft = s + Offset(14.dp.toPx(), -tl.size.height / 2f))
                     // which shot this arrow was: "3" sure, grey "3" a guess, "3/5" open
