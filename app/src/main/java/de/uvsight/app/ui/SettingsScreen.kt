@@ -398,10 +398,6 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                     row("ths", true, true); row("timeout", true, false); row("report", true, false); row("tx_power", true, false)
                     val rest = cfg.filter { it.k !in PLACED_KEYS }
                     if (rest.isNotEmpty()) { GroupTitle(tr("Other")); rest.forEachIndexed { i, it -> SettingRow(it, first = i == 0) { v -> ctl.sendSet(it.k, v) } } }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SecondaryButton(tr("Restore defaults"), Modifier.weight(1f)) { askDefaults = true }
-                    }
                 }
                 if (expert) Spacer(Modifier.height(14.dp))
             }
@@ -791,9 +787,18 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 HorizontalDivider(color = uv.line)
                 SegRow(tr("Use the app"), if (state.photoOnly) tr("Without a sight: no Bluetooth. You type the scores or score from photos; sessions, history, hints from the arrow positions, play mode and training data work, what only a sight measures does not.")
                     else tr("With the Anchored sight: connection, sessions, settings and history."), if (state.photoOnly) "Without sight" else "With sight", listOf("With sight", "Without sight"), first = true) { ctl.setPhotoOnly(it == "Without sight") }
-                // the factory reset is here, not among the expert settings: it is what helps when nothing else does.
-                // It resets the connected sight, so it shows while one is connected.
+                // the two resets are here, not among the expert settings: they are what helps when nothing else does.
+                // They act on the connected sight, so they show while one is connected.
                 if (!state.photoOnly && connected) {
+                    HorizontalDivider(color = uv.line)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Restore defaults"), color = uv.ink)
+                            Text(tr("Loads the default settings into the connected sight. Tap Save afterwards to keep them, or Discard to go back."), color = uv.muted, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        SecondaryButton(tr("Restore")) { askDefaults = true }
+                    }
                     HorizontalDivider(color = uv.line)
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
