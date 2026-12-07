@@ -139,7 +139,7 @@ fun StatusScreen(state: AppState, ctl: SightController, connect: () -> Unit) {
         }
         val lvDetail = if (lv != null && lv.mode != "off" && !(tilt == null && lv.mode == "off")) "${lv.mode}, ${lv.style}" else ""
         ReadingRow(tr("Cant"), tiltText, lvDetail)
-        // firmware 7.8 and newer: shot_g, the threshold on the impact's strength; before: tap_ths per axis, applied in 0.5 g steps
+        // tap_ths per axis, applied in 0.5 g steps (firmware 7.11 and newer, and up to 7.7); 7.8 to 7.10: shot_g, the threshold on the total strength
         val shotG = state.cfgValue("shot_g")
         val tap = state.cfgValue("tap_ths")
         val thr = if (shotG != null) tr("threshold {tap} g", "tap" to fmt(shotG, 1)) else if (tap == null) "" else tr("threshold {tap} g", "tap" to (fmt(ceil(tap / 2) * 0.5, 1)))

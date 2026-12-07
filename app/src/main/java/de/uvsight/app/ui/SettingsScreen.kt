@@ -88,7 +88,7 @@ private val DESCS = mapOf(
     "session_end" to tr("A session ends automatically after this long without a shot."),
     "vf" to tr("Only change this if you fit a different LED."),
     "level_tol" to tr("A cant up to this angle counts as level."),
-    "tap_ths" to tr("Lower it if shots are missed, raise it if carrying the bow counts as a shot. The Status tab shows how strong your last shot was."),
+    "tap_ths" to tr("How hard an impact has to hit to count as a shot. Lower it if shots are missed, raise it if carrying the bow counts as a shot. The Status tab shows how strong your last shot was, in the same measure."),
     "shot_g" to tr("How strong an impact has to be to count as a shot. The sight can find the value itself, see below. By hand: lower it if shots are missed, raise it if carrying the bow counts as a shot; the Status tab shows how strong your last shot was."),
     "lockout" to tr("After a shot, further impacts are ignored and the cant indicator pauses."),
     "cutoff" to tr("Below this voltage the light switches off to protect the battery. This is 0 %."),
@@ -383,7 +383,7 @@ fun SettingsScreen(state: AppState, ctl: SightController, vm: SightViewModel, on
                 // Shot detection and sessions
                 Collapsible(tr("Shot detection and sessions"), if (ses?.counter == true) tr("counter on") else tr("counter off")) {
                     SwitchRow(tr("Shot counter"), tr("Counts shots and records sessions."), ses?.counter == true, first = true) { ctl.shotsSwitch(it) }
-                    // firmware 7.8 and newer: the threshold on the impact's strength (shot_g), with its calibration; before: the per-axis tap_ths
+                    // the IMU's per-axis tap_ths (firmware 7.11 and newer with its calibration, and up to 7.7); 7.8 to 7.10: shot_g, the threshold on the total strength
                     row("shot_g", true, false); row("tap_ths", true, false)
                     state.shotCal?.let { ShotCalRow(it, ctl) }
                     row("lockout", true, false); row("session_end", true, false)
