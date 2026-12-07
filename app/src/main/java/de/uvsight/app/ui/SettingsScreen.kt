@@ -952,15 +952,17 @@ private fun ShotCalRow(c: de.uvsight.core.ShotCalInfo, ctl: SightController) {
     HorizontalDivider(color = uv.line)
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(tr("Calibrate the shot threshold automatically"), color = uv.ink)
-        Text(tr("During one training session the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. When the session ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M."), color = uv.muted, fontSize = 13.sp)
+        Text(if (c.needShots > 0) tr("While you train, the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. After {shots} shots from at least {ends} ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M.", "shots" to c.needShots, "ends" to c.need)
+            else tr("During one training session the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. When the session ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M."), color = uv.muted, fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
         Text(when (c.state) {
-            "running" -> tr("Running: {ends} ends collected, at least {need} are needed ({shots} shots, {noise} other impacts). The threshold is set when the session ends; until then the sight counts with {cur} g.", "ends" to c.ends, "need" to c.need, "shots" to c.shots, "noise" to c.noise, "cur" to g(c.cur))
+            "running" -> if (c.needShots > 0) tr("Running: {shots} of {needShots} shots collected, from {ends} ends (at least {need} are needed). Until then the sight counts with {cur} g.", "shots" to c.shots, "needShots" to c.needShots, "ends" to c.ends, "need" to c.need, "cur" to g(c.cur))
+                else tr("Running: {ends} ends collected, at least {need} are needed ({shots} shots, {noise} other impacts). The threshold is set when the session ends; until then the sight counts with {cur} g.", "ends" to c.ends, "need" to c.need, "shots" to c.shots, "noise" to c.noise, "cur" to g(c.cur))
             "done" -> tr("Calibrated: {thr} g. Your weak shots started at {shotLo} g, other impacts reached {noiseHi} g.", "thr" to g(c.thr), "shotLo" to g(c.shotLo), "noiseHi" to g(c.noiseHi)) +
                 (if (c.cur != null && c.thr != null && kotlin.math.abs(c.cur!! - c.thr!!) > 0.05) " " + tr("Changed by hand since, to {cur} g.", "cur" to g(c.cur)) else "")
-            "failed" -> tr("Not possible in the last session: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again.", "shotLo" to g(c.shotLo), "noiseHi" to g(c.noiseHi), "cur" to g(c.cur))
+            "failed" -> tr("Not possible: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again.", "shotLo" to g(c.shotLo), "noiseHi" to g(c.noiseHi), "cur" to g(c.cur))
             "off" -> tr("Switched off. The threshold stays at {cur} g.", "cur" to g(c.cur))
-            else -> tr("Not calibrated yet: the sight does it by itself during your next session.")
+            else -> tr("Not calibrated yet: the sight does it by itself while you train next.")
         }, color = if (c.state == "failed") uv.red else uv.ink, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (c.state) {

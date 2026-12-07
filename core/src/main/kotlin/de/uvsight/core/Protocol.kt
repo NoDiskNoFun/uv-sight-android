@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
-const val PROTO_EXPECTED = 26
+const val PROTO_EXPECTED = 27
 const val NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 const val NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"   // app -> device (write)
 const val NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"   // device -> app (notify)
@@ -28,6 +28,7 @@ class Msg(val t: String, val obj: JsonObject) {
     fun dbl(k: String): Double? = prim(k)?.doubleOrNull
     fun bool(k: String): Boolean? = prim(k)?.booleanOrNull
     fun has(k: String): Boolean = obj[k] != null && obj[k] !is JsonNull
+    fun obj(k: String): Msg? = (obj[k] as? JsonObject)?.let { Msg("", it) }
     fun objs(k: String): List<Msg> = (obj[k] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { o -> Msg("", o) } } ?: emptyList()
     fun dbls(k: String): List<Double> = (obj[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: emptyList()
 
@@ -45,7 +46,9 @@ class Msg(val t: String, val obj: JsonObject) {
 
 fun Msg.toHello() = HelloInfo(int("proto") ?: 0, str("fw") ?: "?", str("name") ?: "", bool("imu") ?: false, bool("log") ?: false,
     id = str("id")?.takeIf { it.isNotEmpty() }, sightName = str("sname")?.takeIf { it.isNotEmpty() }, led = bool("led") ?: true,
-    pw = bool("pw") ?: false, role = str("role") ?: "none", pending = bool("pending") ?: false, primary = bool("primary") ?: true, bow = int("bow"))
+    pw = bool("pw") ?: false, role = str("role") ?: "none", pending = bool("pending") ?: false, primary = bool("primary") ?: true, bow = int("bow"),
+    crash = obj("crash")?.toCrash())
+fun Msg.toCrash() = CrashInfo(int("n") ?: 0, str("kind") ?: "", bool("new") ?: false, str("rr") ?: "", int("mv") ?: 0, bool("session") ?: false)
 fun Msg.toAuth() = AuthInfo(bool("ok") ?: false, str("role") ?: "none", bool("pending") ?: false)
 fun Msg.toGroup() = GroupInfo(bool("pw") ?: false, int("trainers") ?: 0, int("waiting") ?: 0, str("role") ?: "none", bool("pending") ?: false)
 fun Msg.toTrainer() = TrainerInfo(str("id") ?: "", str("name") ?: "", bool("pending") ?: false)
@@ -97,7 +100,7 @@ fun Msg.toTrace() = AimTrace(int("end") ?: 0, int("i") ?: 0, dbls("ms").map { it
 /** "shotsStart": the frame of a shot list; the shotItem lines follow, then shotsEnd. */
 fun Msg.toShotsStart() = EndShots(int("end") ?: 0, int("n") ?: 0, int("dist")?.takeIf { it > 0 }, dbl("sdx") ?: 15.0, dbl("sdy") ?: 4.0,
     int("modelN") ?: 0, bool("matching") ?: true, emptyList())
-fun Msg.toShotCal() = ShotCalInfo(str("state") ?: "none", int("ends") ?: 0, int("need") ?: 8, int("shots") ?: 0, int("noise") ?: 0, dbl("thr"), dbl("shotLo"), dbl("noiseHi"), dbl("cur"))
+fun Msg.toShotCal() = ShotCalInfo(str("state") ?: "none", int("ends") ?: 0, int("need") ?: 8, int("needShots") ?: 0, int("shots") ?: 0, int("noise") ?: 0, dbl("thr"), dbl("shotLo"), dbl("noiseHi"), dbl("cur"))
 fun Msg.toShotModel() = ShotModelInfo(int("setup") ?: 0, bool("on") ?: true, int("n") ?: 0, dbl("ky") ?: 1.0, dbl("sdy") ?: 4.0, dbls("kx"), dbl("sdx") ?: 15.0)
 
 fun Msg.toConfirm() = ConfirmMsg(int("end") ?: 0, int("counted") ?: 0, int("entered") ?: 0, bool("split") ?: false)

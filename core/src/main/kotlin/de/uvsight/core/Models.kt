@@ -82,7 +82,15 @@ data class HelloInfo(val proto: Int, val fw: String, val name: String, val imu: 
                      val role: String = "none",      // this link: none / open / locked / user / trainer
                      val pending: Boolean = false,   // trainer access requested, not approved yet
                      val primary: Boolean = true,    // this link is the archer's (false: another archer is connected)
-                     val bow: Int? = null)           // the bow the sight is on (Bow.*), firmware 7.7 and newer
+                     val bow: Int? = null,           // the bow the sight is on (Bow.*), firmware 7.7 and newer
+                     val crash: CrashInfo? = null)   // the last restart nobody asked for (firmware 7.10 and newer)
+
+/**
+ * A restart of the sight nobody asked for, as the sight reports it in "hello".
+ * kind: fault / lockup / watchdog / power; fresh: no app has shown it yet; rr: the chip's reset reason;
+ * mv: battery at that start; session: a running session was closed by it.
+ */
+data class CrashInfo(val count: Int, val kind: String, val fresh: Boolean, val rr: String, val mv: Int, val session: Boolean)
 
 /** Answer to "auth" and the group state of a shared sight. */
 data class AuthInfo(val ok: Boolean, val role: String, val pending: Boolean)
@@ -212,7 +220,7 @@ data class EndShots(val end: Int, val n: Int, val dist: Int?, val sdx: Double, v
  * collected, with shots and other impacts (noise); the result: threshold thr, weak shots from shotLo, other
  * impacts up to noiseHi (g). cur = the threshold in use.
  */
-data class ShotCalInfo(val state: String, val ends: Int, val need: Int, val shots: Int, val noise: Int, val thr: Double?, val shotLo: Double?, val noiseHi: Double?, val cur: Double?)
+data class ShotCalInfo(val state: String, val ends: Int, val need: Int, val needShots: Int, val shots: Int, val noise: Int, val thr: Double?, val shotLo: Double?, val noiseHi: Double?, val cur: Double?)
 data class ShotModelInfo(val setup: Int, val on: Boolean, val n: Int, val ky: Double, val sdy: Double, val kx: List<Double>, val sdx: Double)
 
 data class ConfirmMsg(val end: Int, val counted: Int, val entered: Int, val split: Boolean)

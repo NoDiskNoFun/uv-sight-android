@@ -22,6 +22,24 @@ class ProtocolTest {
         val e = m.toEndRec()
         assertEquals("10 9 8", e.scores); assertEquals(1.25, e.ang!!, 1e-9); assertNull(e.dist)
     }
+    /** Firmware 7.10: the last unexpected restart in hello, and the calibration's shot target. */
+    @Test fun crashInHello() {
+        val h = Msg.parse("""{"t":"hello","proto":27,"fw":"7.10","name":"Anchored","imu":true,"log":true,"id":"AAAA000000000009","sname":"Hoyt","crash":{"n":2,"kind":"lockup","new":true,"rr":"0x00000008","mv":3912,"session":true}}""")!!.toHello()
+        assertEquals(CrashInfo(2, "lockup", true, "0x00000008", 3912, true), h.crash)
+        assertNull(Msg.parse("""{"t":"hello","proto":26,"fw":"7.9","name":"Anchored","imu":true,"log":true}""")!!.toHello().crash)
+        val c = Msg.parse("""{"t":"shotcal","state":"running","ends":4,"need":6,"needShots":36,"shots":22,"noise":9,"thr":null,"shotLo":null,"noiseHi":null,"cur":4.0}""")!!.toShotCal()
+        assertEquals(36, c.needShots); assertEquals(22, c.shots)
+        assertEquals(0, Msg.parse("""{"t":"shotcal","state":"running","ends":4,"need":8,"shots":22,"noise":9}""")!!.toShotCal().needShots)
+    }
+    @Test fun crashReportText() {
+        val n = CrashNotice(CrashInfo(1, "fault", true, "0x00000004", 3870, true), "7.10", "Hoyt", "AAAA000000000009", 0L,
+            listOf(ConsoleLine("> end 9 9 8", "in"), ConsoleLine("x".repeat(500), ""), ConsoleLine("bad", "err")))
+        val text = CrashReport.text(n, "1.0.42", "Google Pixel 8", "15", java.time.ZoneOffset.UTC)
+        assertTrue(text.startsWith("Nocked crash report\nSight: Hoyt, id AAAA000000000009, firmware 7.10\n"), text)
+        assertTrue("(fault)" in text && "0x00000004" in text && "3.87 V" in text && "1970-01-01 00:00:00" in text && "1.0.42" in text, text)
+        assertTrue("A running session was ended by it" in text, text)
+        assertTrue(text.endsWith("> end 9 9 8\n" + "x".repeat(300) + "\n! bad"), text)
+    }
     @Test fun ignoresTextLines() { assertNull(Msg.parse("Anchored connected. 'help' lists all commands.")) }
     @Test fun logEndCount() { assertEquals(2, Msg.parse("""{"t":"logEnd","last":2,"n":2}""")!!.int("n")) }
 

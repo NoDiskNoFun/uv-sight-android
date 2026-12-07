@@ -283,6 +283,41 @@ class SightDistanceTest {
     }
 }
 
+/** An unexpected restart the sight reports: shown once, and confirmed to the sight when closed. */
+class CrashNoticeTest {
+    private class FakeTransport : Transport {
+        val sent = ArrayList<String>()
+        override var connected = true
+        override fun send(cmd: String) { sent.add(cmd) }
+        override suspend fun ensureConnected(timeoutMs: Long) = true
+        override fun disconnect() { connected = false }
+    }
+
+    @Test fun freshCrashIsShownOnceAndConfirmed() {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val transport = FakeTransport()
+        val ctl = SightController(scope, MemoryStore(), transport, object : UiSink { override fun toast(text: String, error: Boolean) {} })
+        try {
+            runBlocking {
+                withContext(dispatcher) { ctl.onLinkUp() }; delay(100)
+                withContext(dispatcher) { ctl.onLine("""{"t":"hello","proto":27,"fw":"7.10","name":"Anchored","imu":true,"log":true,"id":"AAAA000000000009","sname":"Hoyt","role":"none","crash":{"n":1,"kind":"watchdog","new":true,"rr":"0x00000002","mv":3900,"session":false}}""") }
+                delay(100)
+                val c = ctl.state.value.crash
+                assertTrue(c != null && c.info.kind == "watchdog" && c.fw == "7.10" && c.sightName == "Hoyt", "shown")
+                assertTrue(c!!.console.any { it.text.contains("\"crash\"") }, "the console up to the greeting goes along")
+                withContext(dispatcher) { ctl.crashClosed() }; delay(50)
+                assertEquals(null, ctl.state.value.crash)
+                assertTrue(transport.sent.contains("crash ok"))
+                // the sight now reports it as seen: no second pop-up
+                withContext(dispatcher) { ctl.onLine("""{"t":"crashinfo","boot":"0x00000000","crash":{"n":1,"kind":"watchdog","new":false,"rr":"0x00000002","mv":3900,"session":false}}""") }
+                delay(50)
+                assertEquals(null, ctl.state.value.crash)
+            }
+        } finally { scope.cancel(); dispatcher.close() }
+    }
+}
+
 /** The lock of an own sight: a password the app derives (so it can always open its sight again) and the legacy replacement. */
 class SightLockTest {
     private class FakeTransport : Transport {

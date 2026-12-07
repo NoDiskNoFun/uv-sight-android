@@ -157,6 +157,7 @@ fun UvSightApp(vm: SightViewModel) {
             dismissButton = { TextButton(onClick = { ctl.answerConfirm("no") }) { Text(tr("Edit scores")) } })
     }
     if (state.introduceSight) NewSightDialog(state, ctl)
+    state.crash?.let { c -> CrashDialog(c, ctl) }
     state.afterClearCount?.let { n ->
         AlertDialog(onDismissRequest = { ctl.afterClearAnswer(false) },
             title = { Text(tr("{n} {n2} deleted on the sight", "n" to n, "n2" to (if (n == 1) tr("session") else tr("sessions")))) },
@@ -219,4 +220,35 @@ private fun Header(state: AppState) {
         Spacer(Modifier.width(8.dp))
         Text(text, color = uv.muted, fontSize = 14.sp)
     }
+}
+
+/** The sight restarted by itself: say what happened and offer the report to share (Android's share sheet, e.g. a messenger). */
+@Composable
+private fun CrashDialog(c: de.uvsight.core.CrashNotice, ctl: de.uvsight.core.SightController) {
+    val context = LocalContext.current
+    val info = c.info
+    AlertDialog(onDismissRequest = { ctl.crashClosed() },
+        title = { Text(tr("The sight restarted unexpectedly")) },
+        text = {
+            Text(listOfNotNull(
+                de.uvsight.core.CrashReport.kindText(info.kind),
+                if (info.session) tr("A session was running; the sight ended it and it is saved.") else null,
+                if (de.uvsight.core.CrashReport.isFirmwareError(info.kind)) tr("Please share the report with the developer, it helps to find the error.")
+                else tr("If that was not you, share the report with the developer."),
+            ).joinToString("\n\n"))
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val text = de.uvsight.core.CrashReport.text(c, de.uvsight.app.BuildConfig.VERSION_NAME,
+                    "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", android.os.Build.VERSION.RELEASE)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, tr("Nocked crash report"))
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, tr("Share the report"))) }
+                ctl.crashClosed()
+            }) { Text(tr("Share report")) }
+        },
+        dismissButton = { TextButton(onClick = { ctl.crashClosed() }) { Text(tr("Close")) } })
 }

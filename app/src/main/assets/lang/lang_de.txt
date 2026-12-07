@@ -116,6 +116,14 @@ Not connected = Nicht verbunden
 Connecting = Verbinde
 Connected = Verbunden
 Nocked = Nocked
+The sight restarted unexpectedly = Das Visier ist unerwartet neu gestartet
+A session was running; the sight ended it and it is saved. = Eine Sitzung lief; das Visier hat sie beendet, sie ist gespeichert.
+Please share the report with the developer, it helps to find the error. = Bitte teile den Bericht mit dem Entwickler, er hilft, den Fehler zu finden.
+If that was not you, share the report with the developer. = Wenn du das nicht selbst warst, teile den Bericht mit dem Entwickler.
+Nocked crash report = Nocked-Absturzbericht
+Share the report = Bericht teilen
+Share report = Bericht teilen
+Close = Schließen
 
 # --- app/src/main/java/de/uvsight/app/ui/BowDialogs.kt
 A new sight = Ein neues Visier
@@ -180,7 +188,6 @@ Remove completely = Vollständig entfernen
 Also deleted on the sight. Only your backup files still have it. = Auch auf dem Visier gelöscht. Nur deine Sicherungsdateien haben sie noch.
 Show again = Wieder anzeigen
 Remove… = Entfernen…
-Close = Schließen
 {ends} ends, {scored} arrows scored, average {avg}, {x} X, {r} min. = {ends} Passen, {scored} Pfeile gewertet, Schnitt {avg}, {x} X, {r} min.
 {invalidEnds} invalid ends with {invalidArrows} arrows. = {invalidEnds} ungültige Passen mit {invalidArrows} Pfeilen.
 Counts corrected by hand. = Anzahl von Hand korrigiert.
@@ -658,13 +665,15 @@ no kernel cache, first run {ms} ms = kein Shader-Cache, erster Lauf {ms} ms
 GPU {ms} ms = GPU {ms} ms
 Runs on this phone: = Läuft auf diesem Handy:
 Calibrate the shot threshold automatically = Schussschwelle automatisch kalibrieren
+While you train, the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. After {shots} shots from at least {ends} ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M. = Während du trainierst, merkt sich das Visier jeden Stoß. Wenn du eine Passe einträgst, waren die stärksten Stöße deine Schüsse, so viele wie du Pfeile eingetragen hast; der Rest war etwas anderes, etwa das Einnocken oder das Absetzen des Bogens. Nach {shots} Schüssen aus mindestens {ends} Passen legt das Visier die Schwelle zwischen beide. Trage jede Passe mit allen Pfeilen ein, Fehlschüsse als M.
 During one training session the sight notes every impact. When you score an end, the strongest impacts were your shots, as many as you scored arrows; the rest was something else, like nocking or setting the bow down. When the session ends, the sight puts the threshold between the two. Score every end with all its arrows, misses as M. = Während einer Trainingssitzung merkt sich das Visier jeden Stoß. Wenn du eine Passe wertest, waren die stärksten Stöße deine Schüsse, so viele wie du Pfeile gewertet hast; der Rest war etwas anderes, etwa das Einnocken oder das Abstellen des Bogens. Am Ende der Sitzung legt das Visier die Schwelle zwischen beide. Werte jede Passe mit allen Pfeilen, Fehlschüsse als M.
+Running: {shots} of {needShots} shots collected, from {ends} ends (at least {need} are needed). Until then the sight counts with {cur} g. = Läuft: {shots} von {needShots} Schüssen gesammelt, aus {ends} Passen (mindestens {need} sind nötig). Bis dahin zählt das Visier mit {cur} g.
 Running: {ends} ends collected, at least {need} are needed ({shots} shots, {noise} other impacts). The threshold is set when the session ends; until then the sight counts with {cur} g. = Läuft: {ends} Passen gesammelt, mindestens {need} sind nötig ({shots} Schüsse, {noise} andere Stöße). Die Schwelle wird am Ende der Sitzung gesetzt; bis dahin zählt das Visier mit {cur} g.
 Calibrated: {thr} g. Your weak shots started at {shotLo} g, other impacts reached {noiseHi} g. = Kalibriert: {thr} g. Deine schwachen Schüsse begannen bei {shotLo} g, andere Stöße reichten bis {noiseHi} g.
 Changed by hand since, to {cur} g. = Seitdem von Hand geändert, auf {cur} g.
-Not possible in the last session: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again. = In der letzten Sitzung nicht möglich: Deine Schüsse (ab {shotLo} g) und andere Stöße (bis {noiseHi} g) lagen nicht klar auseinander, daher trennt sie keine Schwelle. Die Schwelle bleibt bei {cur} g. Prüfe, ob das Visier fest am Bogen sitzt, und kalibriere dann erneut.
+Not possible: your shots (from {shotLo} g) and other impacts (up to {noiseHi} g) were not clearly apart, so no threshold separates them. The threshold stays at {cur} g. Check that the sight sits firmly on the bow, then calibrate again. = Nicht möglich: Deine Schüsse (ab {shotLo} g) und andere Stöße (bis {noiseHi} g) lagen nicht klar auseinander, daher trennt sie keine Schwelle. Die Schwelle bleibt bei {cur} g. Prüfe, ob das Visier fest am Bogen sitzt, und kalibriere dann erneut.
 Switched off. The threshold stays at {cur} g. = Ausgeschaltet. Die Schwelle bleibt bei {cur} g.
-Not calibrated yet: the sight does it by itself during your next session. = Noch nicht kalibriert: Das Visier macht das von selbst während deiner nächsten Sitzung.
+Not calibrated yet: the sight does it by itself while you train next. = Noch nicht kalibriert: Das Visier macht das von selbst, wenn du das nächste Mal trainierst.
 Stop the calibration = Kalibrierung abbrechen
 Do not calibrate = Nicht kalibrieren
 Calibrate in the next session = In der nächsten Sitzung kalibrieren
@@ -894,6 +903,23 @@ Sight with a scale, peep and release; the draw is fixed by the cams. Hints point
 Cant tolerance = Verkantungstoleranz
 Blinking range up to = Blinkbereich bis
 Blink when canted = Blinken bei Verkantung
+
+# --- core/src/main/kotlin/de/uvsight/core/CrashReport.kt
+The sight's firmware ran into an error and restarted itself. = Die Firmware des Visiers ist auf einen Fehler gestoßen und hat sich neu gestartet.
+The sight's processor got stuck and the chip restarted it. = Der Prozessor des Visiers ist hängen geblieben und wurde vom Chip neu gestartet.
+The sight's firmware stopped responding and was restarted. = Die Firmware des Visiers hat nicht mehr reagiert und wurde neu gestartet.
+The sight lost power for a moment although the battery still had charge, for example a loose battery plug. = Das Visier hatte kurz keinen Strom, obwohl der Akku noch geladen war, zum Beispiel durch einen lockeren Akkustecker.
+The sight restarted for a reason it could not tell. = Das Visier ist aus einem Grund neu gestartet, den es nicht erkennen konnte.
+Sight: {sight}, firmware {fw} = Visier: {sight}, Firmware {fw}
+What happened: {kind} ({code}) = Was passiert ist: {kind} ({code})
+Unexpected restarts so far: {n} = Unerwartete Neustarts bisher: {n}
+A running session was ended by it (it is saved). = Eine laufende Sitzung wurde dadurch beendet (sie ist gespeichert).
+No session was running. = Es lief keine Sitzung.
+Battery right after the restart: {v} V = Akku direkt nach dem Neustart: {v} V
+Reset reason of the chip: {rr} = Neustart-Grund des Chips: {rr}
+App {app} on {phone}, Android {android} = App {app} auf {phone}, Android {android}
+Noticed by the app: {time} = Von der App bemerkt: {time}
+Last lines of the console: = Letzte Zeilen der Konsole:
 
 # --- core/src/main/kotlin/de/uvsight/core/Game.kt
 New best end = Neue beste Passe

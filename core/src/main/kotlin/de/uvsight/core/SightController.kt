@@ -41,6 +41,7 @@ data class AppState(
     val awaitingEnd: Boolean = false,
     val reconnecting: Boolean = false,
     val confirm: ConfirmPrompt? = null,
+    val crash: CrashNotice? = null,       // the sight restarted unexpectedly: shown once as a pop-up with the report to share
     val lastEnd: EndMsg? = null,
     val lastAng: String = "",
     val distM: Int = 0,
@@ -275,6 +276,21 @@ class SightController(
         rememberSetting(cmd)
         transport.send(cmd)
     }
+    // ------------------------------------------------------------------ unexpected restarts of the sight
+    private var pendingCrash: CrashInfo? = null
+    private fun showCrash() {
+        val c = pendingCrash ?: return
+        pendingCrash = null
+        val h = s.hello ?: return
+        set { copy(crash = CrashNotice(c, h.fw, h.sightName, h.id, clock.now(), console.takeLast(CrashReport.CONSOLE_LINES))) }
+    }
+    /** The pop-up was closed (or the report shared): the sight stops reporting this restart as new. */
+    fun crashClosed() {
+        if (s.crash == null) return
+        set { copy(crash = null) }
+        if (s.conn == ConnState.CONNECTED) send("crash ok")
+    }
+
     /** The console shows that a password was sent, never the password itself. */
     private fun consoleText(cmd: String): String {
         val l = cmd.trimStart().lowercase()
@@ -462,6 +478,7 @@ class SightController(
                 // Everything onLinkUp reads (the sight, its role) is set before the greeting is reported complete:
                 // on the app's Main.immediate dispatcher complete() resumes onLinkUp right here, inline.
                 h.id?.let { onSightIdentified(it, h.sightName, h.bow) }
+                pendingCrash = h.crash?.takeIf { it.fresh }   // shown once the link is unlocked, so "crash ok" is accepted
                 set { copy(role = h.role, rolePending = h.pending, primary = h.primary, needsPassword = h.role == "locked" && passwordFor().isEmpty()) }
                 helloWait?.complete(true); helloWait = null
                 if (h.role != "locked") afterUnlocked()
@@ -584,12 +601,14 @@ class SightController(
                 }
             }
             "shotModel" -> set { copy(shotModel = m.toShotModel()) }
+            // answer to "crash" (typed in the console): a restart not shown yet gets its pop-up as well
+            "crashinfo" -> m.obj("crash")?.toCrash()?.takeIf { it.fresh && s.crash == null }?.let { pendingCrash = it; showCrash() }
             "shotcal" -> {
                 val c = m.toShotCal(); val before = s.shotCal
                 set { copy(shotCal = c) }
                 // a new state (a calibration started or ended) starts the watch for mismatching ends afresh: what differed before says nothing about the new threshold
                 if (before != null && before.state != c.state) { recentMismatch.clear(); endMismatch = false }
-                // the calibration just ended (with the session): say so and read the settings anew, the threshold changed
+                // the calibration just ended (after enough shots, or failed): say so and read the settings anew, the threshold changed
                 if (before?.state == "running" && c.state == "done") { toast(tr("Shot threshold calibrated: {thr} g", "thr" to fmt(c.thr ?: c.cur ?: 0.0, 1))); requestCfg() }
                 else if (before?.state == "running" && c.state == "failed") toast(tr("The shot threshold could not be calibrated: shots and other impacts were not clearly apart. See Settings → Shot detection."), true)
             }
@@ -633,6 +652,7 @@ class SightController(
 
     /** The link may talk now (no password, or it was accepted): sync, the sight's badges, and a trainer-to-be asks for access. */
     private fun afterUnlocked() {
+        showCrash()
         scope.launch { delay(1500); autoSync() }
         if (s.group.role != "single" && (s.game.enabled || s.group.role == "trainer")) send("badge list")
         val g = s.group
